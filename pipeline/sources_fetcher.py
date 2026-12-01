@@ -117,7 +117,9 @@ class SourceFetcher:
         now = datetime.now(timezone.utc).isoformat()
         domain = self.trust_manager.normalize_domain(url)
         tier = self.trust_manager.get_tier(domain)
-        is_allowlisted = (tier != SourceTier.UNKNOWN)
+        # Only Tier 1 (official bodies) and Tier 2 (reputable journalism) are allowlisted.
+        # Tier 3 social aggregators/fan blogs are never sufficient on their own.
+        is_allowlisted = tier in (SourceTier.TIER_1, SourceTier.TIER_2)
 
         html_content = raw_html
         if html_content is None:
@@ -133,8 +135,8 @@ class SourceFetcher:
         # Sanitize against prompt injections
         cleaned_text = PromptInjectionSanitizer.sanitize(raw_text)
 
-        # Deterministic source ID based on URL
-        source_id = f"src_{hashlib.sha256(url.encode('utf-8')).hexdigest()[:12]}"
+        # Job-scoped deterministic source ID so multiple jobs fetching the same URL never collide
+        source_id = f"src_{hashlib.sha256(f'{job_id}|{url}'.encode('utf-8')).hexdigest()[:12]}"
 
         source = StoredSource(
             source_id=source_id,

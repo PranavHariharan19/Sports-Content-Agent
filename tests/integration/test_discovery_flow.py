@@ -37,6 +37,8 @@ def test_dashboard_ui_renders(test_client: TestClient):
     assert res.status_code == 200
     assert "Sports Shorts Command Center" in res.text
     assert "Discover Trending Stories" in res.text
+    assert "let currentSport = 'football';" in res.text
+    assert "let currentJobId = null;" in res.text
 
 
 def test_discovery_and_topic_choice_lifecycle(test_client: TestClient, db_manager: DatabaseManager):

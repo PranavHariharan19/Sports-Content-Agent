@@ -19,6 +19,9 @@ HEDGING_KEYWORDS = {
 TEMPORAL_KEYWORDS = {"currently", "latest", "record", "now", "recent", "all-time"}
 
 
+AUTHORITATIVE_TIERS = {SourceTier.TIER_1, SourceTier.TIER_2}
+
+
 class CorroborationEngine:
     """Evaluates fact corroboration, detects conflicts, enforces trust tiers, and handles hedging."""
 
@@ -133,11 +136,24 @@ class CorroborationEngine:
                 fact.corroboration_status = CorroborationStatus.CONFLICTED
                 continue
 
-            # Find corroborating sources for this fact
+            # Non-authoritative (Tier 3 / unknown / non-allowlisted) facts can never be promoted
+            # or self-corroborated into VERIFIED/REPORTED status.
+            if not source.is_allowlisted or source.source_tier not in AUTHORITATIVE_TIERS:
+                fact.corroborating_source_ids = [fact.source_id]
+                fact.corroboration_status = CorroborationStatus.UNVERIFIED
+                fact.requires_attribution = True
+                continue
+
+            # Find independent authoritative corroborating sources (Tier 1 & Tier 2 only).
+            # Multiple non-syndicated articles from the same domain count as one outlet.
+            def _source_key(src: StoredSource) -> str:
+                if src.is_syndicated and src.syndication_cluster_id:
+                    return f"syn:{src.syndication_cluster_id}"
+                return f"dom:{src.domain.lower()}"
+
             corroborating_sources: Set[str] = {fact.source_id}
-            seen_syndication_groups: Set[str] = set()
-            if source.is_syndicated and source.syndication_cluster_id:
-                seen_syndication_groups.add(source.syndication_cluster_id)
+            independent_auth_keys: Set[str] = {_source_key(source)}
+            has_tier_1 = source.source_tier == SourceTier.TIER_1
 
             for other_fact in facts:
                 if other_fact.fact_id == fact.fact_id or other_fact.source_id == fact.source_id:
@@ -146,25 +162,23 @@ class CorroborationEngine:
                 # Compare claims
                 if self.are_claims_similar(fact.claim, other_fact.claim) >= self.similarity_threshold:
                     other_src = sources_by_id.get(other_fact.source_id)
-                    if other_src and other_src.is_allowlisted:
-                        # Syndication check: multiple copies of the same wire count as ONE source
-                        if other_src.is_syndicated and other_src.syndication_cluster_id:
-                            if other_src.syndication_cluster_id not in seen_syndication_groups:
-                                seen_syndication_groups.add(other_src.syndication_cluster_id)
-                                corroborating_sources.add(other_fact.source_id)
-                        else:
+                    if (
+                        other_src
+                        and other_src.is_allowlisted
+                        and other_src.source_tier in AUTHORITATIVE_TIERS
+                    ):
+                        key = _source_key(other_src)
+                        if key not in independent_auth_keys:
+                            independent_auth_keys.add(key)
                             corroborating_sources.add(other_fact.source_id)
+                        if other_src.source_tier == SourceTier.TIER_1:
+                            has_tier_1 = True
 
             fact.corroborating_source_ids = list(corroborating_sources)
 
             # Apply Corroboration Rules (Section 6.4)
-            # Rule 1: Backed by 2+ independent allowlisted sources OR 1 Tier 1 source -> VERIFIED
-            has_tier_1 = (source.source_tier == SourceTier.TIER_1) or any(
-                sources_by_id.get(sid) and sources_by_id[sid].source_tier == SourceTier.TIER_1
-                for sid in corroborating_sources
-            )
-
-            if len(corroborating_sources) >= 2 or has_tier_1:
+            # Rule 1: Backed by 2+ independent authoritative domains OR 1 Tier 1 source -> VERIFIED
+            if len(independent_auth_keys) >= 2 or has_tier_1:
                 fact.corroboration_status = CorroborationStatus.VERIFIED
                 fact.requires_attribution = False
             # Rule 2: Single-source Tier 2 fact -> REPORTED (requires explicit attribution)
@@ -172,7 +186,7 @@ class CorroborationEngine:
                 fact.corroboration_status = CorroborationStatus.REPORTED
                 fact.requires_attribution = True
                 fact.attribution_outlet = source.domain
-            # Rule 3: Tier 3-only or unknown -> UNVERIFIED (unusable in script)
+            # Fallback
             else:
                 fact.corroboration_status = CorroborationStatus.UNVERIFIED
                 fact.requires_attribution = True

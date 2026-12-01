@@ -4,6 +4,7 @@ import re
 from typing import Dict, List, Set, Tuple
 
 from app.logging_config import get_logger
+from schemas.common import SourceTier
 from schemas.sources import StoredSource
 
 logger = get_logger(__name__)
@@ -97,21 +98,22 @@ class SyndicationDeduplicator:
 
     @staticmethod
     def count_independent_corroborating_sources(sources: List[StoredSource]) -> int:
-        """Calculate the true number of independent sources after syndication de-duplication.
+        """Calculate the true number of independent authoritative sources after syndication de-duplication.
 
-        Only allowlisted sources can contribute.
-        Syndicated articles sharing a syndication_cluster_id count as ONE independent source.
+        Only allowlisted Tier 1 and Tier 2 sources contribute.
+        Syndicated articles sharing a syndication_cluster_id, or multiple URLs from the same domain,
+        count as ONE independent source.
         """
-        allowlisted = [s for s in sources if s.is_allowlisted]
-        seen_syndication_groups: Set[str] = set()
-        independent_count = 0
+        authoritative = [
+            s for s in sources
+            if s.is_allowlisted and s.source_tier in (SourceTier.TIER_1, SourceTier.TIER_2)
+        ]
+        seen_keys: Set[str] = set()
 
-        for s in allowlisted:
+        for s in authoritative:
             if s.is_syndicated and s.syndication_cluster_id:
-                if s.syndication_cluster_id not in seen_syndication_groups:
-                    seen_syndication_groups.add(s.syndication_cluster_id)
-                    independent_count += 1
+                seen_keys.add(f"syn:{s.syndication_cluster_id}")
             else:
-                independent_count += 1
+                seen_keys.add(f"dom:{s.domain.lower()}")
 
-        return independent_count
+        return len(seen_keys)

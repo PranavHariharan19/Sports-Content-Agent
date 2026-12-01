@@ -1,7 +1,9 @@
 import pytest
+from pipeline.db import DatabaseManager
 from pipeline.sources_fetcher import PromptInjectionSanitizer, SourceFetcher
 from pipeline.sources_trust import SourceTrustManager
-from schemas.common import SourceTier
+from schemas.common import CorroborationStatus, SourceTier, SportType
+from schemas.facts import ExtractedFact
 
 
 SAMPLE_HTML = """<!DOCTYPE html>
@@ -94,3 +96,67 @@ async def test_unknown_domain_not_allowlisted():
     assert source.domain == "unverified-fan-gossip.net"
     assert source.source_tier == SourceTier.UNKNOWN
     assert source.is_allowlisted is False
+
+
+@pytest.mark.asyncio
+async def test_tier3_domain_not_allowlisted():
+    """Verify Tier 3 social/aggregator domains are NOT marked as allowlisted."""
+    stm = SourceTrustManager()
+    fetcher = SourceFetcher(stm)
+
+    url = "https://www.reddit.com/r/soccer/comments/abc/rumor"
+    source = await fetcher.fetch_and_process_source(
+        job_id="test-job-tier3",
+        url=url,
+        title="Rumor post",
+        raw_html="<p>Unconfirmed transfer chatter from a forum post.</p>",
+    )
+
+    assert source.domain == "reddit.com"
+    assert source.source_tier == SourceTier.TIER_3
+    assert source.is_allowlisted is False
+
+
+@pytest.mark.asyncio
+async def test_cross_job_same_url_isolation(db_manager: DatabaseManager):
+    """Two jobs fetching the exact same URL must not collide or cascade-delete facts."""
+    db_manager.create_job("job_a", SportType.FOOTBALL)
+    db_manager.create_job("job_b", SportType.FOOTBALL)
+
+    fetcher = SourceFetcher(SourceTrustManager())
+    shared_url = "https://www.bbc.co.uk/sport/football/shared-story"
+    shared_html = "<article><p>Arsenal beat Chelsea 3-1 at Emirates Stadium on Saturday afternoon.</p></article>"
+
+    src_a = await fetcher.fetch_and_process_source("job_a", shared_url, raw_html=shared_html)
+    src_b = await fetcher.fetch_and_process_source("job_b", shared_url, raw_html=shared_html)
+
+    assert src_a.source_id != src_b.source_id
+
+    db_manager.save_source(src_a)
+    fact_a = ExtractedFact.create(
+        job_id="job_a",
+        claim="Arsenal beat Chelsea 3-1",
+        source_id=src_a.source_id,
+        evidence_quote="Arsenal beat Chelsea 3-1 at Emirates Stadium",
+        source_tier=SourceTier.TIER_2,
+        corroboration_status=CorroborationStatus.REPORTED,
+    )
+    db_manager.save_fact(fact_a)
+
+    # Save the same URL under job_b and verify job_a's source and facts remain intact
+    db_manager.save_source(src_b)
+    fact_b = ExtractedFact.create(
+        job_id="job_b",
+        claim="Arsenal beat Chelsea 3-1",
+        source_id=src_b.source_id,
+        evidence_quote="Arsenal beat Chelsea 3-1 at Emirates Stadium",
+        source_tier=SourceTier.TIER_2,
+        corroboration_status=CorroborationStatus.REPORTED,
+    )
+    db_manager.save_fact(fact_b)
+
+    assert len(db_manager.get_sources_for_job("job_a")) == 1
+    assert len(db_manager.get_facts_for_job("job_a")) == 1
+    assert len(db_manager.get_sources_for_job("job_b")) == 1
+    assert len(db_manager.get_facts_for_job("job_b")) == 1
+    assert fact_a.fact_id != fact_b.fact_id

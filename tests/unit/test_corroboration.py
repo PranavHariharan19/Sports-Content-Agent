@@ -129,3 +129,97 @@ def test_conflict_detection_on_disagreeing_scores():
     assert "2-1" in conflicts[0].conflicting_values
     assert f1.is_conflicted is True
     assert f2.is_conflicted is True
+
+
+def test_tier3_sources_cannot_self_corroborate_to_verified():
+    """Multiple Tier 3 blogs/social posts must NEVER self-corroborate into VERIFIED status."""
+    engine = CorroborationEngine()
+
+    src_reddit = StoredSource(
+        source_id="src_red", job_id="j1", url="https://reddit.com/r/soccer/1", domain="reddit.com",
+        source_tier=SourceTier.TIER_3, is_allowlisted=False,
+        cleaned_text="Star forward agrees transfer move to Madrid.",
+    )
+    src_blog = StoredSource(
+        source_id="src_blog", job_id="j1", url="https://caughtoffside.com/2", domain="caughtoffside.com",
+        source_tier=SourceTier.TIER_3, is_allowlisted=False,
+        cleaned_text="Star forward agrees transfer move to Madrid.",
+    )
+    # Also verify even if is_allowlisted was manually set True on Tier 3 sources
+    src_blog_2 = StoredSource(
+        source_id="src_blog2", job_id="j1", url="https://sportskeeda.com/3", domain="sportskeeda.com",
+        source_tier=SourceTier.TIER_3, is_allowlisted=True,
+        cleaned_text="Star forward agrees transfer move to Madrid.",
+    )
+    sources = {src_reddit.source_id: src_reddit, src_blog.source_id: src_blog, src_blog_2.source_id: src_blog_2}
+
+    f1 = ExtractedFact.create(
+        job_id="j1", claim="Star forward agrees transfer move to Madrid", source_id="src_red",
+        evidence_quote="Star forward agrees transfer move to Madrid.", source_tier=SourceTier.TIER_3,
+    )
+    f2 = ExtractedFact.create(
+        job_id="j1", claim="Star forward agrees transfer move to Madrid", source_id="src_blog",
+        evidence_quote="Star forward agrees transfer move to Madrid.", source_tier=SourceTier.TIER_3,
+    )
+    f3 = ExtractedFact.create(
+        job_id="j1", claim="Star forward agrees transfer move to Madrid", source_id="src_blog2",
+        evidence_quote="Star forward agrees transfer move to Madrid.", source_tier=SourceTier.TIER_3,
+    )
+
+    facts = engine.evaluate_corroboration([f1, f2, f3], sources)
+    assert all(f.corroboration_status == CorroborationStatus.UNVERIFIED for f in facts)
+
+
+def test_same_domain_urls_count_as_one_source():
+    """Two distinct URLs from the same Tier 2 domain must remain REPORTED, not VERIFIED."""
+    engine = CorroborationEngine()
+
+    s1 = StoredSource(
+        source_id="src_bbc_1", job_id="j1", url="https://bbc.co.uk/sport/1", domain="bbc.co.uk",
+        source_tier=SourceTier.TIER_2, cleaned_text="Arsenal beat Chelsea 3-1.",
+    )
+    s2 = StoredSource(
+        source_id="src_bbc_2", job_id="j1", url="https://bbc.co.uk/sport/2", domain="bbc.co.uk",
+        source_tier=SourceTier.TIER_2, cleaned_text="Arsenal beat Chelsea 3-1 at home.",
+    )
+    sources = {s1.source_id: s1, s2.source_id: s2}
+
+    f1 = ExtractedFact.create(
+        job_id="j1", claim="Arsenal defeated Chelsea 3-1", source_id="src_bbc_1",
+        evidence_quote="Arsenal beat Chelsea 3-1.", source_tier=SourceTier.TIER_2,
+    )
+    f2 = ExtractedFact.create(
+        job_id="j1", claim="Arsenal defeated Chelsea 3-1", source_id="src_bbc_2",
+        evidence_quote="Arsenal beat Chelsea 3-1 at home.", source_tier=SourceTier.TIER_2,
+    )
+
+    facts = engine.evaluate_corroboration([f1, f2], sources)
+    assert all(f.corroboration_status == CorroborationStatus.REPORTED for f in facts)
+
+
+def test_tier3_fact_not_promoted_by_tier1_match():
+    """A fact whose own backing quote comes from Tier 3 remains UNVERIFIED even if a Tier 1 fact exists."""
+    engine = CorroborationEngine()
+
+    s_t3 = StoredSource(
+        source_id="src_red", job_id="j1", url="https://reddit.com/r/f1/1", domain="reddit.com",
+        source_tier=SourceTier.TIER_3, is_allowlisted=False, cleaned_text="Verstappen won the Grand Prix.",
+    )
+    s_t1 = StoredSource(
+        source_id="src_fia", job_id="j1", url="https://fia.com/race", domain="fia.com",
+        source_tier=SourceTier.TIER_1, cleaned_text="Max Verstappen won the Grand Prix.",
+    )
+    sources = {s_t3.source_id: s_t3, s_t1.source_id: s_t1}
+
+    f_t3 = ExtractedFact.create(
+        job_id="j1", claim="Verstappen won the Grand Prix", source_id="src_red",
+        evidence_quote="Verstappen won the Grand Prix.", source_tier=SourceTier.TIER_3,
+    )
+    f_t1 = ExtractedFact.create(
+        job_id="j1", claim="Verstappen won the Grand Prix", source_id="src_fia",
+        evidence_quote="Max Verstappen won the Grand Prix.", source_tier=SourceTier.TIER_1,
+    )
+
+    facts = engine.evaluate_corroboration([f_t3, f_t1], sources)
+    assert facts[0].corroboration_status == CorroborationStatus.UNVERIFIED
+    assert facts[1].corroboration_status == CorroborationStatus.VERIFIED

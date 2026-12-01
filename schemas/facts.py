@@ -40,8 +40,8 @@ class ExtractedFact(BaseModel):
         published_at: Optional[str] = None,
         corroboration_status: CorroborationStatus = CorroborationStatus.UNVERIFIED,
     ) -> "ExtractedFact":
-        """Generate a deterministic fact_id from claim and source."""
-        raw_key = f"{claim.strip().lower()}|{evidence_quote.strip().lower()}|{source_id}"
+        """Generate a job-scoped deterministic fact_id from job, claim, quote, and source."""
+        raw_key = f"{job_id}|{claim.strip().lower()}|{evidence_quote.strip().lower()}|{source_id}"
         fid = f"fact_{hashlib.sha256(raw_key.encode('utf-8')).hexdigest()[:12]}"
         return cls(
             fact_id=fid,
