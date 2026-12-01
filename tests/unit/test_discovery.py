@@ -69,3 +69,41 @@ async def test_discovery_engine_age_filtering():
         # Set max_age_hours very small or large
         articles = await engine.discover(SportType.FOOTBALL, max_age_hours=72)
         assert len(articles) >= 1
+
+
+@pytest.mark.asyncio
+async def test_rss_filters_cross_sport_contamination():
+    """Cricket items leaking into a football feed (e.g. Sky Sports shared feed) must be filtered out."""
+    now_rfc822 = email.utils.format_datetime(datetime.now(timezone.utc))
+    mixed_rss = f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Sky Sports</title>
+    <item>
+      <title>India draw series in New Zealand as rain scuppers second Test finish</title>
+      <link>https://www.skysports.com/cricket/news/12040/13618609/new-zealand-and-india-draw-two-test-series</link>
+      <description>Only 13.4 overs were possible on the final day in Christchurch.</description>
+      <pubDate>{now_rfc822}</pubDate>
+    </item>
+    <item>
+      <title>Arsenal beat Chelsea in Premier League clash</title>
+      <link>https://www.skysports.com/football/news/12040/99999/arsenal-beat-chelsea</link>
+      <description>A dramatic second-half goal secured all three points.</description>
+      <pubDate>{now_rfc822}</pubDate>
+    </item>
+  </channel>
+</rss>
+"""
+    stm = SourceTrustManager()
+    rss = RSSDiscoverySource(stm)
+
+    mock_resp = AsyncMock()
+    mock_resp.status_code = 200
+    mock_resp.text = mixed_rss
+
+    with patch("httpx.AsyncClient.get", return_value=mock_resp):
+        feed_cfg = {"name": "Sky Sports - Football", "url": "https://www.skysports.com/rss/12040"}
+        articles = await rss.fetch_feed(feed_cfg, SportType.FOOTBALL)
+
+    assert len(articles) == 1
+    assert "Arsenal beat Chelsea" in articles[0].title

@@ -9,6 +9,7 @@ import httpx
 
 from app.logging_config import get_logger
 from pipeline.sources_trust import SourceTrustManager
+from pipeline.sport_detector import infer_sport_from_signals
 from schemas.common import SourceTier, SportType
 from schemas.discovery import DiscoveredArticle
 
@@ -72,6 +73,21 @@ class RSSDiscoverySource:
 
                 domain = self.trust_manager.normalize_domain(link)
                 tier = self.trust_manager.get_tier(domain)
+
+                # Guard against cross-sport feed contamination (e.g. cricket item in football RSS)
+                detected_sport = infer_sport_from_signals(
+                    urls=[link],
+                    texts=[title, summary],
+                )
+                if detected_sport is not None and detected_sport != sport:
+                    logger.info(
+                        "Filtered cross-sport article from feed '%s' (requested=%s, detected=%s): %s",
+                        name,
+                        sport.value,
+                        detected_sport.value,
+                        title,
+                    )
+                    continue
 
                 articles.append(
                     DiscoveredArticle(

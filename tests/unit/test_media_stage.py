@@ -9,6 +9,7 @@ from schemas.common import FactType, JobStatus, SportType, StageName, SourceTier
 from schemas.facts import ExtractedFact
 from schemas.script import BeatType, ScriptBeat, GeneratedScript
 from schemas.media import MediaType
+from schemas.sources import StoredSource
 
 
 def test_clean_entity_strips_stop_words():
@@ -150,3 +151,33 @@ def test_create_stat_card_formats_milestones_without_sentiment_words(tmp_path):
     assert "43" in asset.headline
     assert "PERFECT" not in asset.headline
     assert out_file.exists()
+
+
+def test_effective_sport_overrides_mislabeled_job_sport():
+    mock_db = MagicMock(spec=DatabaseManager)
+    mock_db.get_sources_for_job.return_value = [
+        StoredSource(
+            source_id="src_1",
+            job_id="job_cricket_in_fb",
+            url="https://www.skysports.com/cricket/news/12040/13618609/nz-india-draw",
+            domain="skysports.com",
+            source_tier=SourceTier.TIER_2,
+            cleaned_text="India and New Zealand drew the two-Test series after 13.4 overs.",
+        )
+    ]
+    stage = MediaPipelineStage(db=mock_db)
+    script = GeneratedScript(
+        script_id="scr_1",
+        job_id="job_cricket_in_fb",
+        headline="India draw series in New Zealand as rain scuppers second Test finish",
+        beats=[
+            ScriptBeat(
+                beat_id=1,
+                beat_type=BeatType.FACTUAL_BEAT,
+                spoken_text="Only thirteen point four overs were bowled on the final day.",
+                estimated_duration_seconds=5.0,
+            )
+        ],
+    )
+    effective = stage._get_effective_sport("job_cricket_in_fb", SportType.FOOTBALL, script, [])
+    assert effective == SportType.CRICKET

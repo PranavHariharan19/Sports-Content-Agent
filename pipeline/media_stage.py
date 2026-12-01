@@ -13,6 +13,7 @@ from app.logging_config import get_logger
 from pipeline.db import DatabaseManager
 from pipeline.media.card_generator import MediaCardGenerator
 from pipeline.media.fetcher import MediaFetcher
+from pipeline.sport_detector import resolve_effective_sport
 from pipeline.state_machine import PipelineStateMachine
 from schemas.common import FactType, JobStatus, StageName
 from schemas.facts import ExtractedFact
@@ -70,6 +71,7 @@ class MediaPipelineStage:
 
         facts = self.db.get_facts_for_job(job_id)
         facts_by_id: Dict[str, ExtractedFact] = {f.fact_id: f for f in facts}
+        effective_sport = self._get_effective_sport(job_id, job.sport, script, facts)
 
         # 1. Retrieve beat timings from Voice stage run if available
         beat_timings = self._get_beat_timings(job_id, script)
@@ -103,7 +105,7 @@ class MediaPipelineStage:
                     job_id=job_id,
                     beat=beat,
                     cited_facts=cited_facts,
-                    sport=job.sport,
+                    sport=effective_sport,
                     timing=timing,
                     output_path=asset_file,
                 )
@@ -113,7 +115,7 @@ class MediaPipelineStage:
                     job_id=job_id,
                     beat=beat,
                     cited_facts=cited_facts,
-                    sport=job.sport,
+                    sport=effective_sport,
                     timing=timing,
                     output_path=asset_file,
                 )
@@ -139,7 +141,7 @@ class MediaPipelineStage:
             stage_name=StageName.MEDIA,
             input_data={
                 "beats_count": len(script.beats),
-                "sport": job.sport.value,
+                "sport": effective_sport.value,
             },
             output_data=result.model_dump(mode="json"),
             success=True,
@@ -154,6 +156,32 @@ class MediaPipelineStage:
         )
 
         return result
+
+    def _get_effective_sport(
+        self,
+        job_id: str,
+        fallback_sport,
+        script: GeneratedScript,
+        facts: List[ExtractedFact],
+    ):
+        """Infer true sport from stored source URLs, script text, and fact claims."""
+        try:
+            sources = self.db.get_sources_for_job(job_id) or []
+        except Exception:
+            sources = []
+
+        urls = [s.url for s in sources if getattr(s, "url", None)]
+        texts = [script.headline] + [b.spoken_text for b in script.beats] + [f.claim for f in facts]
+        effective = resolve_effective_sport(fallback_sport=fallback_sport, urls=urls, texts=texts)
+        if effective != fallback_sport:
+            logger.warning(
+                "Job %s stored as %s, but content indicates %s; using %s for media grounding",
+                job_id,
+                fallback_sport.value,
+                effective.value,
+                effective.value,
+            )
+        return effective
 
     def _get_beat_timings(self, job_id: str, script: GeneratedScript) -> Dict[int, Dict[str, float]]:
         """Extract sub-second timing bounds per beat from the latest voice stage run."""
@@ -485,6 +513,7 @@ class MediaPipelineStage:
         facts = self.db.get_facts_for_job(job_id)
         facts_by_id = {f.fact_id: f for f in facts}
         cited_facts = [facts_by_id[fid] for fid in target_beat.cited_fact_ids if fid in facts_by_id]
+        effective_sport = self._get_effective_sport(job_id, job.sport, script, facts)
 
         if media_type == "stat_card":
             val = stat_value.strip() if stat_value and stat_value.strip() else "KEY STAT"
@@ -495,7 +524,7 @@ class MediaPipelineStage:
                 stat_value=val,
                 stat_label=lbl,
                 detail_text=dtl,
-                sport=job.sport,
+                sport=effective_sport,
                 output_path=output_path,
                 evidence_source="USER CUSTOMIZED",
             )
@@ -515,12 +544,12 @@ class MediaPipelineStage:
                 query_used=val,
             )
         else:
-            q = query.strip() if query and query.strip() else self._build_queries_for_beat(target_beat, cited_facts, job.sport)[0]
+            q = query.strip() if query and query.strip() else self._build_queries_for_beat(target_beat, cited_facts, effective_sport)[0]
             pref = None if provider == "all" else provider
             fetch_res = await self.fetcher.search_and_download(
                 query=q,
                 output_path=output_path,
-                sport=job.sport,
+                sport=effective_sport,
                 prefer_provider=pref,
             )
             if not fetch_res:
