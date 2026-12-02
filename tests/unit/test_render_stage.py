@@ -1,0 +1,191 @@
+"""Unit tests for Milestone 9 FFmpeg RenderPipelineStage."""
+import math
+from pathlib import Path
+import struct
+import wave
+import pytest
+from PIL import Image
+
+from pipeline.db import DatabaseManager
+from pipeline.render_stage import RenderPipelineStage, _escape_ffmpeg_filter_path, resolve_ffmpeg_exe
+from schemas.common import JobStatus, SportType
+from schemas.media import MediaAsset, MediaType
+
+
+def _make_sample_jpg(path: Path, color=(20, 40, 80)) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img = Image.new("RGB", (1080, 1920), color=color)
+    img.save(path, "JPEG", quality=85)
+
+
+def _make_silent_wav(path: Path, duration_sec: float = 0.8, sample_rate: int = 16000) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    num_frames = int(duration_sec * sample_rate)
+    with wave.open(str(path), "w") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(struct.pack("<" + "h" * num_frames, *([0] * num_frames)))
+
+
+def _make_ass_file(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        """[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial Black,70,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,1,0,1,8,4,2,60,60,420,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:00.80,Default,,0,0,0,,TEST CAPTION
+""",
+        encoding="utf-8",
+    )
+
+
+def test_resolve_ffmpeg_exe_available():
+    """Bundled imageio-ffmpeg or system ffmpeg must be resolvable."""
+    exe = resolve_ffmpeg_exe()
+    assert Path(exe).exists()
+
+
+def test_escape_ffmpeg_filter_path():
+    """Special FFmpeg filter characters in paths should be escaped cleanly."""
+    escaped = _escape_ffmpeg_filter_path(Path("/tmp/a:b[1]/captions.ass"))
+    assert "\\:" in escaped
+    assert "\\[" in escaped
+    assert "\\]" in escaped
+
+
+def test_build_ffmpeg_command_options(db_manager: DatabaseManager, tmp_path: Path):
+    """Verify Ken Burns, subtitle burn-in, and faststart flags in generated FFmpeg CLI."""
+    stage = RenderPipelineStage(db_manager, renders_dir=str(tmp_path / "renders"))
+    img1 = tmp_path / "beat_1.jpg"
+    img2 = tmp_path / "beat_2.jpg"
+    _make_sample_jpg(img1)
+    _make_sample_jpg(img2)
+    audio = tmp_path / "renders" / "job1" / "voice.wav"
+    _make_silent_wav(audio, 1.0)
+    ass = tmp_path / "renders" / "job1" / "captions_job1.ass"
+    _make_ass_file(ass)
+
+    assets = [
+        MediaAsset(
+            asset_id="a1",
+            job_id="job1",
+            beat_id=1,
+            media_type=MediaType.PHOTO,
+            file_path=str(img1),
+            source_provider="wikimedia",
+            headline="H1",
+            caption_text="C1",
+            start_ms=0,
+            end_ms=500,
+            duration_seconds=0.5,
+        ),
+        MediaAsset(
+            asset_id="a2",
+            job_id="job1",
+            beat_id=2,
+            media_type=MediaType.STAT_CARD,
+            file_path=str(img2),
+            source_provider="pil_stat_card",
+            headline="43",
+            caption_text="C2",
+            start_ms=500,
+            end_ms=1000,
+            duration_seconds=0.5,
+        ),
+    ]
+    segments, dur = stage._build_segments(assets, voice_duration=1.2)
+    assert math.isclose(dur, 1.25, rel_tol=0.05)
+    assert segments[0].effect == "zoom_in"
+    assert segments[1].effect == "subtle_zoom"
+
+    cmd = stage.build_ffmpeg_command(
+        segments=segments,
+        audio_path=audio,
+        output_path=tmp_path / "out.mp4",
+        ass_path=ass,
+        fps=24,
+        burn_subtitles=True,
+        ken_burns=True,
+    )
+    joined = " ".join(cmd)
+    assert "zoompan=" in joined
+    assert "ass='" in joined
+    assert "+faststart" in joined
+    assert "libx264" in joined
+
+
+async def test_real_ffmpeg_render_end_to_end(db_manager: DatabaseManager, tmp_path: Path):
+    """Run a real short FFmpeg render (2 beats + WAV + ASS subtitles) and verify MP4 output."""
+    job_id = "render-real-01"
+    db_manager.create_job(job_id=job_id, sport=SportType.FOOTBALL)
+    db_manager.update_job_status(job_id, JobStatus.MEDIA_READY)
+
+    img1 = tmp_path / "assets" / job_id / "beat_1.jpg"
+    img2 = tmp_path / "assets" / job_id / "beat_2.jpg"
+    _make_sample_jpg(img1, color=(10, 60, 110))
+    _make_sample_jpg(img2, color=(90, 20, 40))
+
+    db_manager.save_media_assets(
+        [
+            MediaAsset(
+                asset_id="m1",
+                job_id=job_id,
+                beat_id=1,
+                media_type=MediaType.PHOTO,
+                file_path=str(img1),
+                source_provider="wikimedia",
+                headline="Beat 1",
+                caption_text="Opening line",
+                start_ms=0,
+                end_ms=400,
+                duration_seconds=0.4,
+            ),
+            MediaAsset(
+                asset_id="m2",
+                job_id=job_id,
+                beat_id=2,
+                media_type=MediaType.STAT_CARD,
+                file_path=str(img2),
+                source_provider="pil_stat_card",
+                headline="43",
+                caption_text="Record broken",
+                start_ms=400,
+                end_ms=800,
+                duration_seconds=0.4,
+            ),
+        ]
+    )
+
+    render_dir = tmp_path / "renders" / job_id
+    _make_silent_wav(render_dir / "voice.wav", duration_sec=0.8)
+    _make_ass_file(render_dir / f"captions_{job_id}.ass")
+
+    stage = RenderPipelineStage(db_manager, renders_dir=str(tmp_path / "renders"))
+    result = await stage.render_video_for_job(
+        job_id=job_id,
+        fps=15,
+        burn_subtitles=True,
+        ken_burns=False,
+        preset="ultrafast",
+    )
+
+    out_file = Path(result.video_path)
+    assert out_file.exists()
+    assert result.file_size_bytes > 1000
+    assert result.subtitles_burned is True
+    assert result.segments_count == 2
+    assert db_manager.get_job(job_id).status == JobStatus.RENDERED
+
+    approved = stage.approve_video_checkpoint(job_id)
+    assert approved.is_approved is True
+    assert approved.approved_at is not None
+    assert db_manager.get_job(job_id).status == JobStatus.VIDEO_APPROVED

@@ -238,6 +238,79 @@
       </div>
     </div>
 
+    <!-- Video Rendering & Checkpoint 3 Section (Milestone 9) -->
+    <div id="renderSection" class="hidden mb-8 bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between pb-4 border-b border-slate-800 gap-4">
+        <div>
+          <h2 class="text-xl font-bold text-slate-100 flex items-center space-x-2">
+            <span>🎬 Final Vertical Video Render &amp; Approval</span>
+            <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 font-mono border border-purple-500/30">Milestone 9</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-1">
+            FFmpeg H.264/AAC compositor combining beat visuals, voiceover audio, and burn-in ASS subtitles (Checkpoint 3).
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="flex items-center space-x-1.5 text-xs text-slate-300 cursor-pointer">
+            <input type="checkbox" id="burnSubtitlesToggle" checked class="rounded border-slate-700 bg-slate-950 text-purple-400 focus:ring-purple-500">
+            <span>Burn-in Captions</span>
+          </label>
+          <label class="flex items-center space-x-1.5 text-xs text-slate-300 cursor-pointer">
+            <input type="checkbox" id="kenBurnsToggle" checked class="rounded border-slate-700 bg-slate-950 text-purple-400 focus:ring-purple-500">
+            <span>Ken Burns Zoom</span>
+          </label>
+          <button type="button" id="renderVideoBtn" onclick="renderVideo()" class="flex items-center space-x-2 px-5 py-2 rounded-xl text-sm font-bold bg-purple-400 text-slate-950 hover:bg-purple-300 active:scale-95 transition shadow-lg">
+            <span id="renderVideoIcon">⚡</span>
+            <span id="renderVideoText">Render Final MP4</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="renderPreviewContainer" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-7 space-y-4">
+          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+            <div class="flex items-center justify-between text-xs text-slate-400">
+              <span class="font-semibold text-slate-300 flex items-center gap-2">
+                <span>🎞️</span> Rendered Output Summary
+              </span>
+              <span id="videoSubtitlesBadge" class="font-mono text-purple-300 px-2 py-0.5 rounded bg-purple-950 border border-purple-800">ASS BURNED</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 pt-1 text-center text-xs font-mono">
+              <div class="p-2 rounded bg-slate-900 border border-slate-800/80">
+                <div class="text-slate-400 text-[10px] uppercase">Duration</div>
+                <div id="videoDurationText" class="font-bold text-emerald-400 text-sm mt-0.5">0.0s</div>
+              </div>
+              <div class="p-2 rounded bg-slate-900 border border-slate-800/80">
+                <div class="text-slate-400 text-[10px] uppercase">Resolution</div>
+                <div id="videoResolutionText" class="font-bold text-cyan-400 text-sm mt-0.5">1080x1920</div>
+              </div>
+              <div class="p-2 rounded bg-slate-900 border border-slate-800/80">
+                <div class="text-slate-400 text-[10px] uppercase">File Size</div>
+                <div id="videoSizeText" class="font-bold text-amber-400 text-sm mt-0.5">0 MB</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <a id="downloadVideoBtn" href="#" download class="flex items-center justify-center space-x-1.5 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-cyan-300 transition">
+              <span>⬇️</span>
+              <span>Download Final MP4</span>
+            </a>
+            <button type="button" id="approveVideoBtn" onclick="approveVideo()" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow-lg disabled:opacity-50 disabled:cursor-default">
+              Checkpoint 3: Approve Video &rarr;
+            </button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 flex flex-col items-center">
+          <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+            9:16 Rendered MP4 Preview
+          </div>
+          <video id="renderedVideoPlayer" controls playsinline preload="metadata" class="w-64 aspect-[9/16] rounded-3xl bg-black border-4 border-slate-700 shadow-2xl object-cover"></video>
+        </div>
+      </div>
+    </div>
+
     <!-- Controls Bar -->
     <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 mb-8 shadow-xl">
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -303,6 +376,7 @@
     let lastActiveBeatId = null;
     let voiceResetTimer = null;
     let mediaResetTimer = null;
+    let renderResetTimer = null;
 
     function escapeHtml(value) {
       return String(value ?? '')
@@ -337,6 +411,10 @@
       if (mediaResetTimer) {
         clearTimeout(mediaResetTimer);
         mediaResetTimer = null;
+      }
+      if (renderResetTimer) {
+        clearTimeout(renderResetTimer);
+        renderResetTimer = null;
       }
 
       document.getElementById('checkpointBanner').classList.add('hidden');
@@ -387,6 +465,24 @@
       document.getElementById('generateMediaIcon').textContent = '⚡';
       document.getElementById('generateMediaIcon').className = '';
       document.getElementById('generateMediaText').textContent = 'Ground & Generate Media';
+
+      document.getElementById('renderSection').classList.add('hidden');
+      document.getElementById('renderPreviewContainer').classList.add('hidden');
+      document.getElementById('renderVideoIcon').textContent = '⚡';
+      document.getElementById('renderVideoIcon').className = '';
+      document.getElementById('renderVideoText').textContent = 'Render Final MP4';
+      const videoEl = document.getElementById('renderedVideoPlayer');
+      if (videoEl) {
+        videoEl.pause();
+        videoEl.removeAttribute('src');
+        videoEl.load();
+      }
+      const approveVideoBtn = document.getElementById('approveVideoBtn');
+      if (approveVideoBtn) {
+        approveVideoBtn.disabled = false;
+        approveVideoBtn.textContent = 'Checkpoint 3: Approve Video →';
+        approveVideoBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow-lg disabled:opacity-50 disabled:cursor-default';
+      }
     }
 
     function formatTimeDisplay(seconds) {
@@ -653,6 +749,7 @@
         // Set initial phone background to Beat 1 image
         if (currentMediaAssets.length > 0) {
           setPreviewMediaBeat(currentMediaAssets[0].beat_id);
+          document.getElementById('renderSection').classList.remove('hidden');
         }
       } catch (err) {
         console.warn('Could not load media assets:', err);
@@ -686,6 +783,7 @@
         updateJobBadge(currentJobId, 'MEDIA_READY');
         document.getElementById('checkpointStatusBadge').textContent = 'STATUS: MEDIA_READY';
         await loadMediaAssets(currentJobId);
+        await loadRenderStatus(currentJobId);
         text.textContent = 'Media Grounded ✓';
         icon.className = '';
         icon.textContent = '✓';
@@ -704,6 +802,121 @@
             text.textContent = 'Regenerate Media Assets';
           }, 2000);
         }
+      }
+    }
+
+    async function loadRenderStatus(jobId) {
+      const renderSection = document.getElementById('renderSection');
+      const previewContainer = document.getElementById('renderPreviewContainer');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/render`);
+        if (!res.ok) {
+          previewContainer.classList.add('hidden');
+          return;
+        }
+        const data = await res.json();
+        renderSection.classList.remove('hidden');
+        previewContainer.classList.remove('hidden');
+
+        document.getElementById('videoDurationText').textContent = `${data.duration_seconds}s`;
+        document.getElementById('videoResolutionText').textContent = `${data.width}x${data.height}`;
+        const mb = ((data.file_size_bytes || 0) / (1024 * 1024)).toFixed(2);
+        document.getElementById('videoSizeText').textContent = `${mb} MB`;
+        document.getElementById('videoSubtitlesBadge').textContent = data.subtitles_burned ? 'ASS BURNED' : 'NO BURN-IN';
+        document.getElementById('renderVideoText').textContent = 'Re-render Final MP4';
+
+        const videoUrl = `/api/jobs/${jobId}/video?t=${Date.now()}`;
+        const videoEl = document.getElementById('renderedVideoPlayer');
+        videoEl.src = videoUrl;
+        videoEl.load();
+        document.getElementById('downloadVideoBtn').href = `/api/jobs/${jobId}/video`;
+
+        const approveBtn = document.getElementById('approveVideoBtn');
+        if (data.is_approved) {
+          approveBtn.disabled = true;
+          approveBtn.textContent = 'Video Approved ✓';
+          approveBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-bold bg-slate-800 text-slate-400 border border-slate-700 cursor-default';
+        } else {
+          approveBtn.disabled = false;
+          approveBtn.textContent = 'Checkpoint 3: Approve Video →';
+          approveBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow-lg cursor-pointer';
+        }
+      } catch (err) {
+        console.warn('Could not load render status:', err);
+      }
+    }
+
+    async function renderVideo() {
+      if (!currentJobId) {
+        alert("No active job found.");
+        return;
+      }
+      const btn = document.getElementById('renderVideoBtn');
+      const icon = document.getElementById('renderVideoIcon');
+      const text = document.getElementById('renderVideoText');
+
+      if (renderResetTimer) {
+        clearTimeout(renderResetTimer);
+        renderResetTimer = null;
+      }
+
+      btn.disabled = true;
+      icon.textContent = '🌀';
+      icon.className = 'inline-block animate-spin';
+      text.textContent = 'Rendering 1080x1920 MP4...';
+
+      let succeeded = false;
+      try {
+        const payload = {
+          burn_subtitles: document.getElementById('burnSubtitlesToggle').checked,
+          ken_burns: document.getElementById('kenBurnsToggle').checked
+        };
+        const res = await fetch(`/api/jobs/${currentJobId}/render`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error(await readErrorMessage(res));
+
+        updateJobBadge(currentJobId, 'RENDERED');
+        document.getElementById('checkpointStatusBadge').textContent = 'STATUS: RENDERED';
+        await loadRenderStatus(currentJobId);
+        text.textContent = 'Render Complete ✓';
+        icon.className = '';
+        icon.textContent = '✓';
+        succeeded = true;
+        document.getElementById('renderPreviewContainer').scrollIntoView({ behavior: 'smooth' });
+      } catch (err) {
+        alert('Video rendering failed: ' + err.message);
+        icon.className = '';
+        icon.textContent = '⚡';
+        text.textContent = 'Render Final MP4';
+      } finally {
+        btn.disabled = false;
+        if (succeeded) {
+          renderResetTimer = setTimeout(() => {
+            icon.className = '';
+            icon.textContent = '⚡';
+            text.textContent = 'Re-render Final MP4';
+          }, 2000);
+        }
+      }
+    }
+
+    async function approveVideo() {
+      if (!currentJobId) return;
+      if (!confirm("Approve this rendered 9:16 video for final publishing (Checkpoint 3)?")) return;
+
+      try {
+        const res = await fetch(`/api/jobs/${currentJobId}/approve-video`, { method: 'POST' });
+        if (!res.ok) throw new Error(await readErrorMessage(res));
+        await loadRenderStatus(currentJobId);
+        updateJobBadge(currentJobId, 'VIDEO_APPROVED');
+        document.getElementById('checkpointStatusBadge').textContent = 'STATUS: VIDEO_APPROVED';
+        document.getElementById('checkpointTitle').textContent = 'Checkpoint 3 Completed: Video Approved!';
+        document.getElementById('selectedTopicTitle').textContent = 'Final MP4 rendered, captioned, and approved for publishing.';
+      } catch (err) {
+        alert('Video approval failed: ' + err.message);
       }
     }
 
@@ -1198,6 +1411,7 @@
               }
               await loadVoiceAndCaptions(latest.job_id);
               await loadMediaAssets(latest.job_id);
+              await loadRenderStatus(latest.job_id);
             }
           }
         } else if (latest.status === 'FAILED') {
