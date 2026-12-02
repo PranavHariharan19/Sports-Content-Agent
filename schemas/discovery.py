@@ -49,5 +49,18 @@ class DiscoveryRunResult(BaseModel):
     total_clusters_formed: int
 
 
+class AllSportsCandidateItem(StoryCluster):
+    """Ranked story cluster annotated with its owning sport job_id."""
+    job_id: str
+
+
+class AllSportsDiscoveryResult(BaseModel):
+    jobs_by_sport: Dict[str, str]
+    candidates: List[AllSportsCandidateItem]
+    counts_by_sport: Dict[str, int]
+    total_articles_discovered: int
+    total_clusters_formed: int
+
+
 class ChooseTopicRequest(BaseModel):
     cluster_id: str

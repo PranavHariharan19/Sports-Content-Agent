@@ -225,19 +225,26 @@
         </div>
       </div>
 
-      <!-- Discovery Controls Strip -->
+      <!-- Discovery Filter & Action Bar -->
       <div class="bg-pitch-card border border-pitch-border rounded-2xl p-5 shadow-xl">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1 font-mono">Sport</span>
-            <button type="button" onclick="setSport('football')" id="btn-football" class="sport-tab inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition bg-volt text-slate-950">
+          <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filter stories by sport">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1 font-mono">Filter</span>
+            <button type="button" onclick="setSportFilter('all')" id="btn-all" class="sport-filter-tab inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition bg-volt text-slate-950 shadow">
+              <span>All Sports</span>
+              <span id="count-all" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/15">0</span>
+            </button>
+            <button type="button" onclick="setSportFilter('football')" id="btn-football" class="sport-filter-tab inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition bg-pitch-elevated text-slate-300 hover:bg-pitch-hover">
               <span>Football</span>
+              <span id="count-football" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-pitch-well text-slate-400">0</span>
             </button>
-            <button type="button" onclick="setSport('cricket')" id="btn-cricket" class="sport-tab inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition bg-pitch-elevated text-slate-300 hover:bg-pitch-hover">
+            <button type="button" onclick="setSportFilter('cricket')" id="btn-cricket" class="sport-filter-tab inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition bg-pitch-elevated text-slate-300 hover:bg-pitch-hover">
               <span>Cricket</span>
+              <span id="count-cricket" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-pitch-well text-slate-400">0</span>
             </button>
-            <button type="button" onclick="setSport('f1')" id="btn-f1" class="sport-tab inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition bg-pitch-elevated text-slate-300 hover:bg-pitch-hover">
+            <button type="button" onclick="setSportFilter('f1')" id="btn-f1" class="sport-filter-tab inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition bg-pitch-elevated text-slate-300 hover:bg-pitch-hover">
               <span>Formula 1</span>
+              <span id="count-f1" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-pitch-well text-slate-400">0</span>
             </button>
           </div>
 
@@ -254,31 +261,41 @@
         </div>
       </div>
 
-      <!-- 2-Column Discovery Workspace -->
+      <!-- 2-Column Discovery Workspace (9-col Grid + 3-col Queue) -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <!-- Ranked Candidates Feed (8 cols) -->
-        <div class="lg:col-span-8 space-y-4">
+        <!-- Ranked Candidates Grid (9 cols) -->
+        <div class="lg:col-span-9 space-y-4">
           <div class="flex items-center justify-between">
             <h2 class="text-sm font-bold text-slate-200 flex items-center gap-2">
-              <span>Ranked Story Candidates</span>
+              <span>Trending Story Grid</span>
               <span id="candidateCount" class="text-[11px] px-2 py-0.5 rounded-full bg-pitch-elevated text-volt font-mono border border-pitch-border">0</span>
             </h2>
             <span class="text-xs text-slate-400">Checkpoint 1: Pick 1 story</span>
           </div>
 
-          <!-- Loading Skeletons -->
+          <!-- Loading Skeleton Grid -->
           <div id="loadingIndicator" class="hidden space-y-3">
-            <div class="p-5 rounded-2xl bg-pitch-card border border-pitch-border animate-pulse space-y-3">
-              <div class="h-3 w-32 bg-pitch-elevated rounded"></div>
-              <div class="h-5 w-3/4 bg-pitch-elevated rounded"></div>
-              <div class="h-3 w-1/2 bg-pitch-elevated rounded"></div>
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              <div class="p-5 rounded-2xl bg-pitch-card border border-pitch-border animate-pulse space-y-3">
+                <div class="h-3 w-28 bg-pitch-elevated rounded"></div>
+                <div class="h-5 w-full bg-pitch-elevated rounded"></div>
+                <div class="h-5 w-2/3 bg-pitch-elevated rounded"></div>
+                <div class="h-8 w-full bg-pitch-elevated rounded-xl"></div>
+              </div>
+              <div class="p-5 rounded-2xl bg-pitch-card border border-pitch-border animate-pulse space-y-3">
+                <div class="h-3 w-28 bg-pitch-elevated rounded"></div>
+                <div class="h-5 w-full bg-pitch-elevated rounded"></div>
+                <div class="h-5 w-2/3 bg-pitch-elevated rounded"></div>
+                <div class="h-8 w-full bg-pitch-elevated rounded-xl"></div>
+              </div>
+              <div class="p-5 rounded-2xl bg-pitch-card border border-pitch-border animate-pulse space-y-3">
+                <div class="h-3 w-28 bg-pitch-elevated rounded"></div>
+                <div class="h-5 w-full bg-pitch-elevated rounded"></div>
+                <div class="h-5 w-2/3 bg-pitch-elevated rounded"></div>
+                <div class="h-8 w-full bg-pitch-elevated rounded-xl"></div>
+              </div>
             </div>
-            <div class="p-5 rounded-2xl bg-pitch-card border border-pitch-border animate-pulse space-y-3">
-              <div class="h-3 w-28 bg-pitch-elevated rounded"></div>
-              <div class="h-5 w-2/3 bg-pitch-elevated rounded"></div>
-              <div class="h-3 w-1/3 bg-pitch-elevated rounded"></div>
-            </div>
-            <p class="text-xs text-center text-slate-400 font-mono">Scanning RSS feeds, Reddit velocity &amp; Wikipedia pageviews…</p>
+            <p class="text-xs text-center text-slate-400 font-mono">Scanning Football, Cricket &amp; Formula 1 feeds, Reddit velocity &amp; Wikipedia pageviews…</p>
           </div>
 
           <!-- Empty State -->
@@ -286,16 +303,16 @@
             <div class="w-11 h-11 rounded-2xl bg-pitch-elevated border border-pitch-border text-indigoStudio flex items-center justify-center mx-auto mb-3">
               <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>
             </div>
-            <h3 class="text-sm font-bold text-slate-200">No Candidate Stories Loaded</h3>
-            <p class="text-xs text-slate-400 mt-1">Select a sport above and click <strong class="text-volt">Discover Trending Stories</strong>.</p>
+            <h3 class="text-sm font-bold text-slate-200">No Candidate Stories Matching Filter</h3>
+            <p class="text-xs text-slate-400 mt-1">Switch sport filter above or click <strong class="text-volt">Discover Trending Stories</strong> to fetch across all sports.</p>
           </div>
 
-          <!-- Candidate Cards List -->
-          <div id="candidatesList" class="space-y-3"></div>
+          <!-- Candidate Cards Grid -->
+          <div id="candidatesList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
         </div>
 
-        <!-- Recent Jobs Queue Rail (4 cols) -->
-        <aside class="lg:col-span-4 bg-pitch-card border border-pitch-border rounded-2xl p-4 space-y-3 lg:sticky lg:top-32">
+        <!-- Recent Jobs Queue Rail (3 cols) -->
+        <aside class="lg:col-span-3 bg-pitch-card border border-pitch-border rounded-2xl p-4 space-y-3 lg:sticky lg:top-32">
           <div class="flex items-center justify-between border-b border-pitch-border pb-3">
             <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 font-mono">Recent Jobs Queue</h2>
             <button type="button" onclick="refreshJobHistory(currentJobId)" class="text-[11px] font-mono text-indigoStudio hover:text-volt transition">Refresh</button>
@@ -814,6 +831,9 @@
 
   <script>
     let currentSport = 'football';
+    let currentSportFilter = 'all';
+    let allCandidates = [];
+    let chosenClustersByJobId = {};
     let currentJobId = null;
     let currentJobStatus = null;
     let currentPage = 'discover';
@@ -2078,13 +2098,39 @@
 
     function setSport(sport) {
       currentSport = sport;
-      document.querySelectorAll('.sport-tab').forEach(btn => {
-        btn.className = 'sport-tab inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition bg-pitch-elevated text-slate-300 hover:bg-pitch-hover';
-      });
-      const activeBtn = document.getElementById(`btn-${sport}`);
-      if (activeBtn) {
-        activeBtn.className = 'sport-tab inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold transition bg-volt text-slate-950 shadow';
+    }
+
+    function setSportFilter(filter) {
+      currentSportFilter = ['all', 'football', 'cricket', 'f1'].includes(filter) ? filter : 'all';
+      if (currentSportFilter !== 'all') {
+        currentSport = currentSportFilter;
       }
+      document.querySelectorAll('.sport-filter-tab').forEach(btn => {
+        btn.className = 'sport-filter-tab inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition bg-pitch-elevated text-slate-300 hover:bg-pitch-hover';
+        const pill = btn.querySelector('span[id^="count-"]');
+        if (pill) pill.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-pitch-well text-slate-400';
+      });
+      const activeBtn = document.getElementById(`btn-${currentSportFilter}`);
+      if (activeBtn) {
+        activeBtn.className = 'sport-filter-tab inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition bg-volt text-slate-950 shadow';
+        const pill = activeBtn.querySelector('span[id^="count-"]');
+        if (pill) pill.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/15 text-slate-950';
+      }
+      renderCandidates(allCandidates);
+    }
+
+    function updateFilterCounts(candidates) {
+      const list = candidates || [];
+      const counts = {
+        all: list.length,
+        football: list.filter(c => c.sport === 'football').length,
+        cricket: list.filter(c => c.sport === 'cricket').length,
+        f1: list.filter(c => c.sport === 'f1').length,
+      };
+      Object.entries(counts).forEach(([k, v]) => {
+        const el = document.getElementById(`count-${k}`);
+        if (el) el.textContent = String(v);
+      });
     }
 
     async function runDiscovery() {
@@ -2099,21 +2145,30 @@
       resetWorkflowSections();
       btn.disabled = true;
       spinner.classList.remove('hidden');
-      text.textContent = 'Discovering & Scoring…';
+      text.textContent = 'Discovering All Sports…';
       loading.classList.remove('hidden');
       empty.classList.add('hidden');
       list.innerHTML = '';
 
       try {
-        const res = await fetch(`/api/discovery/run?sport=${currentSport}&include_llm_emotion=${includeEmotion}`, { method: 'POST' });
+        const res = await fetch(`/api/discovery/run-all?include_llm_emotion=${includeEmotion}`, { method: 'POST' });
         if (!res.ok) throw new Error(await readErrorMessage(res));
         const data = await res.json();
 
-        currentJobId = data.job_id;
-        updateJobBadge(currentJobId, 'RANKED');
-        renderCandidates(data.candidates);
+        allCandidates = data.candidates || [];
+        chosenClustersByJobId = {};
+        const topJobId = (allCandidates[0] && allCandidates[0].job_id) || Object.values(data.jobs_by_sport || {})[0];
+        if (topJobId) {
+          currentJobId = topJobId;
+          updateJobBadge(currentJobId, 'RANKED');
+        }
+        setSportFilter('all');
         await refreshJobHistory(currentJobId);
-        showToast(`Discovered ${data.candidates.length} ranked ${currentSport.toUpperCase()} stories.`, 'success');
+        const cb = data.counts_by_sport || {};
+        showToast(
+          `Loaded ${allCandidates.length} stories (Football: ${cb.football || 0}, Cricket: ${cb.cricket || 0}, F1: ${cb.f1 || 0}).`,
+          'success'
+        );
       } catch (err) {
         showToast('Discovery error: ' + err.message, 'error', 6500);
         empty.classList.remove('hidden');
@@ -2139,82 +2194,104 @@
       const count = document.getElementById('candidateCount');
       const empty = document.getElementById('emptyState');
 
-      container.innerHTML = '';
-      count.textContent = (candidates || []).length;
+      const sourceList = candidates || allCandidates || [];
+      if (candidates && candidates !== allCandidates) {
+        allCandidates = candidates;
+      }
+      if (chosenClusterId && currentJobId) {
+        chosenClustersByJobId[currentJobId] = chosenClusterId;
+      }
 
-      if (!candidates || candidates.length === 0) {
+      updateFilterCounts(sourceList);
+      const filtered = currentSportFilter === 'all'
+        ? sourceList
+        : sourceList.filter(c => c.sport === currentSportFilter);
+
+      container.innerHTML = '';
+      count.textContent = filtered.length;
+
+      if (filtered.length === 0) {
         empty.classList.remove('hidden');
         return;
       }
       empty.classList.add('hidden');
 
-      candidates.forEach((c, index) => {
+      filtered.forEach((c, index) => {
         const card = document.createElement('div');
-        const isChosen = chosenClusterId && c.cluster_id === chosenClusterId;
+        const ownerJobId = c.job_id || currentJobId;
+        const chosenForCard = chosenClustersByJobId[ownerJobId] || chosenClusterId;
+        const isChosen = chosenForCard && c.cluster_id === chosenForCard;
         card.className = isChosen
-          ? 'bg-pitch-elevated border border-volt/60 rounded-2xl p-5 transition shadow-lg'
-          : 'bg-pitch-card border border-pitch-border hover:border-pitch-hover rounded-2xl p-5 transition shadow';
+          ? 'bg-pitch-elevated border border-volt/70 rounded-2xl p-4 transition shadow-lg flex flex-col justify-between gap-3 h-full'
+          : 'bg-pitch-card border border-pitch-border hover:border-pitch-hover rounded-2xl p-4 transition shadow flex flex-col justify-between gap-3 h-full';
 
         const score = Math.round((c.virality ? c.virality.final_score : 0) * 10) / 10;
         let scoreBadge = 'bg-amber-400/10 text-amber-300 border-amber-400/30';
         if (score >= 70) scoreBadge = 'bg-volt/15 text-volt border-volt/40';
         else if (score >= 45) scoreBadge = 'bg-indigoStudio/15 text-indigoStudio border-indigoStudio/30';
 
+        const sportTagColors = {
+          football: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+          cricket: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+          f1: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+        };
+        const sportPill = sportTagColors[c.sport] || 'bg-indigoStudio/15 text-indigoStudio border-indigoStudio/30';
+
         const b = c.virality || {};
-        const sourcesBadges = (c.articles || []).map(a => {
+        const sourcesBadges = (c.articles || []).slice(0, 3).map(a => {
           let tierBadge = 'bg-pitch-well text-slate-400 border-pitch-border';
           if (a.source_tier === 'tier_1') tierBadge = 'bg-emerald-950/70 text-emerald-300 border-emerald-700/40';
           else if (a.source_tier === 'tier_2') tierBadge = 'bg-indigoStudio/15 text-indigoStudio border-indigoStudio/30';
-          return `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener" class="text-[11px] px-2 py-0.5 rounded-md font-mono border hover:underline ${tierBadge}">${escapeHtml(a.domain)}</a>`;
+          return `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener" class="text-[10px] px-1.5 py-0.5 rounded font-mono border hover:underline ${tierBadge}">${escapeHtml(a.domain)}</a>`;
         }).join(' ');
 
         const btnClass = isChosen
-          ? 'select-story-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-indigoStudio text-slate-950 transition shadow'
-          : 'select-story-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-volt text-slate-950 hover:bg-volt-light active:scale-95 transition shadow';
+          ? 'select-story-btn w-full px-3.5 py-2 rounded-xl text-xs font-extrabold bg-indigoStudio text-slate-950 transition shadow'
+          : 'select-story-btn w-full px-3.5 py-2 rounded-xl text-xs font-extrabold bg-volt text-slate-950 hover:bg-volt-light active:scale-95 transition shadow';
         const btnLabel = isChosen ? 'Selected ✓' : 'Select Story →';
 
         card.innerHTML = `
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex-1 space-y-2">
-              <div class="flex items-center flex-wrap gap-2">
-                <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-pitch-well text-slate-200 border border-pitch-border">#${index + 1}</span>
-                <span class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-indigoStudio/15 text-indigoStudio uppercase">${escapeHtml(c.sport)}</span>
-                <span class="text-xs text-slate-400 font-mono">${c.age_hours}h ago</span>
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center flex-wrap gap-1.5">
+                <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-pitch-well text-slate-200 border border-pitch-border">#${index + 1}</span>
+                <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded border uppercase ${sportPill}">${escapeHtml(c.sport)}</span>
+                <span class="text-[11px] text-slate-400 font-mono">${c.age_hours}h</span>
               </div>
-              <h3 class="text-base font-bold text-slate-100 leading-snug">${escapeHtml(c.primary_headline)}</h3>
-              <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span class="text-[11px] text-slate-400 font-mono mr-1">${c.source_count} source(s):</span>
-                ${sourcesBadges}
-              </div>
-              <div class="pt-1.5 flex flex-wrap gap-1.5 text-[11px] text-slate-400 font-mono">
-                <span class="bg-pitch-well px-2 py-0.5 rounded border border-pitch-border">Recency <strong class="text-slate-200">${b.recency_score || 0}/25</strong></span>
-                <span class="bg-pitch-well px-2 py-0.5 rounded border border-pitch-border">Sources <strong class="text-slate-200">${b.sources_score || 0}/25</strong></span>
-                <span class="bg-pitch-well px-2 py-0.5 rounded border border-pitch-border">Reddit <strong class="text-slate-200">${b.reddit_velocity_score || 0}/25</strong></span>
-                <span class="bg-pitch-well px-2 py-0.5 rounded border border-pitch-border">Stars <strong class="text-slate-200">${b.star_weight_score || 0}/15</strong></span>
-                <span class="bg-pitch-well px-2 py-0.5 rounded border border-pitch-border">Views <strong class="text-slate-200">${b.pageview_interest_score || 0}/10</strong></span>
+              <div class="px-2.5 py-0.5 rounded-lg border text-xs font-extrabold font-mono shrink-0 ${scoreBadge}">
+                ${score}<span class="text-[9px] font-normal text-slate-400">/100</span>
               </div>
             </div>
 
-            <div class="flex flex-row sm:flex-col items-center sm:items-end justify-between gap-3 border-t sm:border-t-0 pt-3 sm:pt-0 border-pitch-border shrink-0">
-              <div class="text-right">
-                <div class="px-3.5 py-1.5 rounded-xl border text-sm font-extrabold font-mono ${scoreBadge}">
-                  ${score} <span class="text-[10px] font-normal text-slate-400">/100</span>
-                </div>
-                <div class="text-[10px] text-slate-500 uppercase font-mono mt-1">Virality</div>
-              </div>
-              <button type="button" id="btn-select-${escapeHtml(c.cluster_id)}" class="${btnClass}">
-                ${btnLabel}
-              </button>
+            <h3 class="text-sm font-bold text-slate-100 leading-snug line-clamp-3">${escapeHtml(c.primary_headline)}</h3>
+
+            <div class="flex flex-wrap items-center gap-1">
+              <span class="text-[10px] text-slate-400 font-mono mr-0.5">${c.source_count} src:</span>
+              ${sourcesBadges}
             </div>
           </div>
+
+          <div class="space-y-2.5 pt-2 border-t border-pitch-border/70">
+            <div class="grid grid-cols-5 gap-1 text-[10px] text-center text-slate-400 font-mono">
+              <div class="bg-pitch-well py-1 rounded border border-pitch-border"><div class="text-[9px] text-slate-500">REC</div><strong class="text-slate-200">${b.recency_score || 0}</strong></div>
+              <div class="bg-pitch-well py-1 rounded border border-pitch-border"><div class="text-[9px] text-slate-500">SRC</div><strong class="text-slate-200">${b.sources_score || 0}</strong></div>
+              <div class="bg-pitch-well py-1 rounded border border-pitch-border"><div class="text-[9px] text-slate-500">RED</div><strong class="text-slate-200">${b.reddit_velocity_score || 0}</strong></div>
+              <div class="bg-pitch-well py-1 rounded border border-pitch-border"><div class="text-[9px] text-slate-500">STR</div><strong class="text-slate-200">${b.star_weight_score || 0}</strong></div>
+              <div class="bg-pitch-well py-1 rounded border border-pitch-border"><div class="text-[9px] text-slate-500">PV</div><strong class="text-slate-200">${b.pageview_interest_score || 0}</strong></div>
+            </div>
+            <button type="button" id="btn-select-${escapeHtml(c.cluster_id)}" class="${btnClass}">
+              ${btnLabel}
+            </button>
+          </div>
         `;
-        card.querySelector('.select-story-btn').addEventListener('click', () => chooseTopic(c.cluster_id, c.primary_headline));
+        card.querySelector('.select-story-btn').addEventListener('click', () => chooseTopic(c.cluster_id, c.primary_headline, ownerJobId, c.sport));
         container.appendChild(card);
       });
     }
 
-    async function chooseTopic(clusterId, headline) {
-      if (!currentJobId) {
+    async function chooseTopic(clusterId, headline, cardJobId = null, cardSport = null) {
+      const targetJobId = cardJobId || currentJobId;
+      if (!targetJobId) {
         showToast('No active job. Run discovery first.', 'warning');
         return;
       }
@@ -2226,7 +2303,7 @@
       if (!ok) return;
 
       try {
-        const res = await fetch(`/api/discovery/choose-topic?job_id=${currentJobId}`, {
+        const res = await fetch(`/api/discovery/choose-topic?job_id=${targetJobId}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ cluster_id: clusterId })
@@ -2235,17 +2312,11 @@
         const updatedJob = await res.json();
 
         resetWorkflowSections();
+        currentJobId = updatedJob.job_id;
+        if (cardSport || updatedJob.sport) setSport(cardSport || updatedJob.sport);
+        chosenClustersByJobId[updatedJob.job_id] = clusterId;
         updateJobBadge(updatedJob.job_id, updatedJob.status);
-
-        document.querySelectorAll('.select-story-btn').forEach(b => {
-          b.className = 'select-story-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-pitch-elevated text-slate-200 hover:bg-pitch-hover transition';
-          b.textContent = 'Select Story →';
-        });
-        const selectedBtn = document.getElementById(`btn-select-${clusterId}`);
-        if (selectedBtn) {
-          selectedBtn.className = 'select-story-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-indigoStudio text-slate-950 transition shadow';
-          selectedBtn.textContent = 'Selected ✓';
-        }
+        renderCandidates(allCandidates);
 
         const banner = document.getElementById('checkpointBanner');
         document.getElementById('checkpointTitle').textContent = 'Checkpoint 1: Topic Selected!';
@@ -2262,6 +2333,51 @@
         showToast('Checkpoint 1 completed! Click Draft & Verify Script.', 'success');
       } catch (err) {
         showToast('Failed to select topic: ' + err.message, 'error', 6500);
+      }
+    }
+
+    async function loadAllSportsPool(primaryJobId = null, primaryChosenClusterId = null) {
+      try {
+        const res = await fetch('/api/jobs?limit=30');
+        if (!res.ok) return;
+        const jobs = await res.json();
+        const jobsBySport = {};
+
+        // Prefer the active job's candidates for its sport, then latest job per remaining sport
+        const activeJob = (jobs || []).find(j => j.job_id === primaryJobId);
+        if (activeJob) {
+          jobsBySport[activeJob.sport] = activeJob.job_id;
+        }
+        (jobs || []).forEach(j => {
+          if (!jobsBySport[j.sport] && j.status !== 'DISCOVERED') {
+            jobsBySport[j.sport] = j.job_id;
+          }
+        });
+
+        const entries = Object.entries(jobsBySport);
+        if (entries.length === 0) return;
+
+        const merged = [];
+        await Promise.all(entries.map(async ([sp, jid]) => {
+          try {
+            const cRes = await fetch(`/api/discovery/candidates?job_id=${jid}`);
+            if (!cRes.ok) return;
+            const list = await cRes.json();
+            list.forEach(c => {
+              c.job_id = jid;
+              merged.push(c);
+            });
+          } catch (_) {}
+        }));
+
+        if (primaryJobId && primaryChosenClusterId) {
+          chosenClustersByJobId[primaryJobId] = primaryChosenClusterId;
+        }
+        merged.sort((a, b) => ((b.virality && b.virality.final_score) || 0) - ((a.virality && a.virality.final_score) || 0));
+        allCandidates = merged;
+        renderCandidates(allCandidates);
+      } catch (err) {
+        console.warn('Could not load multi-sport discovery pool:', err);
       }
     }
 
@@ -2299,10 +2415,7 @@
             }
           }
 
-          const candRes = await fetch(`/api/discovery/candidates?job_id=${latest.job_id}`);
-          if (candRes.ok) {
-            renderCandidates(await candRes.json(), chosenTopic ? chosenTopic.cluster_id : null);
-          }
+          await loadAllSportsPool(latest.job_id, chosenTopic ? chosenTopic.cluster_id : null);
 
           if (latest.status === 'TOPIC_CHOSEN' || latest.status === 'FACTS_VERIFIED') {
             const banner = document.getElementById('checkpointBanner');
@@ -2387,6 +2500,9 @@
         }
 
         navigateTo(explicitPage || recommendedPage);
+        if (recommendedPage !== 'discover' && allCandidates.length === 0) {
+          loadAllSportsPool(latest.job_id);
+        }
       } catch (e) {
         console.warn('Could not load job state:', e);
       }

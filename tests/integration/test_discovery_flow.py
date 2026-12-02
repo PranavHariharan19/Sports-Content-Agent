@@ -38,7 +38,12 @@ def test_dashboard_ui_renders(test_client: TestClient):
     assert "Sports Shorts Command Center" in res.text
     assert "Discover Trending Stories" in res.text
     assert "let currentSport = 'football';" in res.text
+    assert "let currentSportFilter = 'all';" in res.text
     assert "let currentJobId = null;" in res.text
+    assert 'id="btn-all"' in res.text
+    assert 'id="candidatesList" class="grid' in res.text
+    assert "function setSportFilter(" in res.text
+    assert "/api/discovery/run-all" in res.text
 
 
 def test_discovery_and_topic_choice_lifecycle(test_client: TestClient, db_manager: DatabaseManager):
@@ -106,3 +111,44 @@ def test_discovery_and_topic_choice_lifecycle(test_client: TestClient, db_manage
         )
         assert rechoose_res.status_code == 200
         assert rechoose_res.json()["status"] == "TOPIC_CHOSEN"
+
+
+def test_run_all_sports_discovery_endpoint(test_client: TestClient):
+    """Verify /api/discovery/run-all discovers and merges candidates across Football, Cricket, and F1."""
+    now_rfc822 = email.utils.format_datetime(datetime.now(timezone.utc))
+    mock_resp = AsyncMock()
+    mock_resp.status_code = 200
+    mock_resp.text = f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Sports Feed</title>
+    <item>
+      <title>Saka scores brace as Arsenal edge Tottenham in North London derby</title>
+      <link>https://www.bbc.com/sport/football/9001</link>
+      <description>Premier League thriller.</description>
+      <pubDate>{now_rfc822}</pubDate>
+    </item>
+    <item>
+      <title>Virat Kohli hits match-winning Test century against Australia</title>
+      <link>https://www.espncricinfo.com/story/9002</link>
+      <description>Commanding cricket innings.</description>
+      <pubDate>{now_rfc822}</pubDate>
+    </item>
+    <item>
+      <title>Max Verstappen storms to Formula 1 pole position at Silverstone Grand Prix</title>
+      <link>https://www.formula1.com/en/latest/9003</link>
+      <description>Blistering F1 qualifying lap.</description>
+      <pubDate>{now_rfc822}</pubDate>
+    </item>
+  </channel>
+</rss>"""
+    mock_resp.json = MagicMock(return_value={"items": []})
+
+    with patch("httpx.AsyncClient.get", return_value=mock_resp):
+        res = test_client.post("/api/discovery/run-all")
+        assert res.status_code == 200
+        data = res.json()
+        assert set(data["jobs_by_sport"].keys()) == {"football", "cricket", "f1"}
+        sports_found = {c["sport"] for c in data["candidates"]}
+        assert sports_found == {"football", "cricket", "f1"}
+        assert all(c["job_id"] == data["jobs_by_sport"][c["sport"]] for c in data["candidates"])

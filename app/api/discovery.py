@@ -1,5 +1,6 @@
+import asyncio
 import json
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.logging_config import get_logger
@@ -11,7 +12,13 @@ from pipeline.sources_trust import SourceTrustManager
 from pipeline.state_machine import PipelineStateMachine
 from schemas.common import JobStatus, SportType, StageName
 from schemas.config import RootConfig
-from schemas.discovery import ChooseTopicRequest, DiscoveryRunResult, StoryCluster
+from schemas.discovery import (
+    AllSportsCandidateItem,
+    AllSportsDiscoveryResult,
+    ChooseTopicRequest,
+    DiscoveryRunResult,
+    StoryCluster,
+)
 from schemas.job import JobRecord
 
 logger = get_logger(__name__)
@@ -31,17 +38,15 @@ def get_config(request: Request) -> RootConfig:
     return request.app.state.config
 
 
-@router.post("/run", response_model=DiscoveryRunResult)
-async def run_discovery(
-    sport: SportType = Query(..., description="Sport category to discover"),
-    job_id: Optional[str] = Query(None, description="Existing job ID or create new"),
-    include_llm_emotion: bool = Query(False, description="Whether to include LLM emotion subscore"),
-    db: DatabaseManager = Depends(get_db),
-    sm: PipelineStateMachine = Depends(get_state_machine),
-    cfg: RootConfig = Depends(get_config),
+async def _execute_discovery_for_sport(
+    sport: SportType,
+    job_id: Optional[str],
+    include_llm_emotion: bool,
+    db: DatabaseManager,
+    sm: PipelineStateMachine,
+    cfg: RootConfig,
 ) -> DiscoveryRunResult:
-    """Run discovery, clustering, and deterministic ranking for a sport."""
-    # 1. Ensure Job Record exists
+    """Shared helper to discover, cluster, score, and persist ranked candidates for one sport."""
     if job_id:
         job = db.get_job(job_id)
         if not job:
@@ -62,20 +67,14 @@ async def run_discovery(
     )
 
     try:
-        # 2. Fetch raw articles
         articles = await discovery_engine.discover(sport, max_age_hours=cfg.pipeline.max_story_age_hours)
-
-        # 3. Cluster articles
         clusters = clustering_engine.cluster_articles(articles, sport)
-
-        # 4. Score and rank clusters
         top_candidates = await ranking_engine.score_and_rank_clusters(
             clusters=clusters,
             sport=sport,
             include_llm_emotion=include_llm_emotion,
         )
 
-        # 5. Record discovery and ranking stage runs in DB
         discovery_input = {"sport": sport.value, "max_age_hours": cfg.pipeline.max_story_age_hours}
         discovery_output = {
             "articles_count": len(articles),
@@ -111,10 +110,86 @@ async def run_discovery(
             total_clusters_formed=len(clusters),
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error("Discovery run failed: %s", str(e), exc_info=True)
+        logger.error("Discovery run failed for %s: %s", sport.value, str(e), exc_info=True)
         sm.transition_job(job_id=job_id, target_status=JobStatus.FAILED, error_message=str(e), allow_rerun=True)
         raise HTTPException(status_code=500, detail=f"Discovery failed: {str(e)}")
+
+
+@router.post("/run", response_model=DiscoveryRunResult)
+async def run_discovery(
+    sport: SportType = Query(..., description="Sport category to discover"),
+    job_id: Optional[str] = Query(None, description="Existing job ID or create new"),
+    include_llm_emotion: bool = Query(False, description="Whether to include LLM emotion subscore"),
+    db: DatabaseManager = Depends(get_db),
+    sm: PipelineStateMachine = Depends(get_state_machine),
+    cfg: RootConfig = Depends(get_config),
+) -> DiscoveryRunResult:
+    """Run discovery, clustering, and deterministic ranking for a sport."""
+    return await _execute_discovery_for_sport(
+        sport=sport,
+        job_id=job_id,
+        include_llm_emotion=include_llm_emotion,
+        db=db,
+        sm=sm,
+        cfg=cfg,
+    )
+
+
+@router.post("/run-all", response_model=AllSportsDiscoveryResult)
+async def run_all_sports_discovery(
+    include_llm_emotion: bool = Query(False, description="Whether to include LLM emotion subscore"),
+    db: DatabaseManager = Depends(get_db),
+    sm: PipelineStateMachine = Depends(get_state_machine),
+    cfg: RootConfig = Depends(get_config),
+) -> AllSportsDiscoveryResult:
+    """Discover, cluster, and rank trending stories across Football, Cricket, and F1 together."""
+    sports = [SportType.FOOTBALL, SportType.CRICKET, SportType.F1]
+    tasks = [
+        _execute_discovery_for_sport(
+            sport=sp,
+            job_id=None,
+            include_llm_emotion=include_llm_emotion,
+            db=db,
+            sm=sm,
+            cfg=cfg,
+        )
+        for sp in sports
+    ]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    jobs_by_sport: Dict[str, str] = {}
+    counts_by_sport: Dict[str, int] = {sp.value: 0 for sp in sports}
+    merged_candidates: List[AllSportsCandidateItem] = []
+    total_articles = 0
+    total_clusters = 0
+
+    for sp, res in zip(sports, results):
+        if isinstance(res, Exception):
+            logger.warning("All-sports discovery skipped failed sport %s: %s", sp.value, str(res))
+            continue
+        jobs_by_sport[sp.value] = res.job_id
+        counts_by_sport[sp.value] = len(res.candidates)
+        total_articles += res.total_articles_discovered
+        total_clusters += res.total_clusters_formed
+        for c in res.candidates:
+            item_data = c.model_dump()
+            item_data["job_id"] = res.job_id
+            merged_candidates.append(AllSportsCandidateItem(**item_data))
+
+    if not jobs_by_sport:
+        raise HTTPException(status_code=500, detail="All-sports discovery failed across every sport")
+
+    merged_candidates.sort(key=lambda c: c.virality.final_score if c.virality else 0.0, reverse=True)
+    return AllSportsDiscoveryResult(
+        jobs_by_sport=jobs_by_sport,
+        candidates=merged_candidates,
+        counts_by_sport=counts_by_sport,
+        total_articles_discovered=total_articles,
+        total_clusters_formed=total_clusters,
+    )
 
 
 @router.get("/candidates", response_model=List[StoryCluster])
