@@ -99,7 +99,11 @@ class LLMRouter:
 
     async def generate(self, request: LLMRequest) -> LLMResponse:
         """Route request through fallback chain with caching and quota tracking."""
-        fallback_chain = self.config.fallback_order
+        fallback_chain = list(self.config.fallback_order)
+        if request.preferred_provider and request.preferred_provider in self.providers:
+            fallback_chain = [request.preferred_provider] + [
+                p for p in fallback_chain if p != request.preferred_provider
+            ]
         errors: List[str] = []
 
         for provider_name in fallback_chain:
@@ -112,7 +116,13 @@ class LLMRouter:
                 logger.debug("Provider '%s' is not available (missing credentials), skipping", provider_name)
                 continue
 
-            model_name = request.model or provider.default_model
+            # Only apply an explicit request.model override when no preferred_provider is set
+            # or when targeting the preferred provider itself (avoid poisoning fallback providers).
+            if request.model and (not request.preferred_provider or request.preferred_provider == provider_name):
+                model_name = request.model
+            else:
+                model_name = provider.default_model
+            effective_request = request.model_copy(update={"model": model_name})
 
             # Check daily quota
             provider_cfg = self.config.providers.get(provider_name)
@@ -128,7 +138,7 @@ class LLMRouter:
 
             # Check cache if enabled
             if self.cache:
-                cache_key = request.compute_cache_key(provider=provider_name, effective_model=model_name)
+                cache_key = effective_request.compute_cache_key(provider=provider_name, effective_model=model_name)
                 cached_res = self.cache.get(cache_key)
                 if cached_res:
                     return cached_res
@@ -147,7 +157,7 @@ class LLMRouter:
                         attempt,
                         retries,
                     )
-                    response = await provider.generate(request)
+                    response = await provider.generate(effective_request)
 
                     # Record usage and cache
                     self.usage_tracker.record_usage(

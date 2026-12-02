@@ -91,6 +91,10 @@ class ScriptPipelineStage:
             beats=script.beats,
             facts_by_id=facts_by_id,
         )
+        if getattr(self.verifier, "last_model_used", None):
+            script.verifier_model_used = self.verifier.last_model_used
+        else:
+            script.verifier_model_used = script.model_used
 
         # Update script metadata
         script.all_supported = all(

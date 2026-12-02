@@ -10,6 +10,7 @@ import httpx
 from app.logging_config import get_logger
 from pipeline.sources_trust import SourceTrustManager
 from pipeline.sport_detector import infer_sport_from_signals
+from pipeline.sports_data import OfficialSportsDataService
 from schemas.common import SourceTier, SportType
 from schemas.discovery import DiscoveredArticle
 
@@ -175,18 +176,27 @@ class RedditDiscoverySource:
 
 
 class DiscoveryEngine:
-    """Orchestrates multi-source discovery across RSS feeds and Reddit."""
+    """Orchestrates multi-source discovery across RSS feeds, Reddit, and official sports APIs."""
 
-    def __init__(self, trust_manager: Optional[SourceTrustManager] = None):
+    def __init__(
+        self,
+        trust_manager: Optional[SourceTrustManager] = None,
+        sports_data: Optional[OfficialSportsDataService] = None,
+        enable_official_apis: bool = True,
+    ):
         self.trust_manager = trust_manager or SourceTrustManager()
         self.rss_source = RSSDiscoverySource(self.trust_manager)
         self.reddit_source = RedditDiscoverySource(self.trust_manager)
+        self.sports_data = sports_data or OfficialSportsDataService()
+        self.enable_official_apis = enable_official_apis
 
     async def discover(self, sport: SportType, max_age_hours: int = 24) -> List[DiscoveredArticle]:
         """Fetch articles across all configured feeds for the given sport, filtering by age window."""
         rss_feeds = self.trust_manager.get_rss_feeds(sport)
         tasks = [self.rss_source.fetch_feed(f, sport) for f in rss_feeds]
         tasks.append(self.reddit_source.fetch_subreddit(sport))
+        if self.enable_official_apis:
+            tasks.append(self.sports_data.discover_articles(sport, max_age_hours=max_age_hours))
 
         results = await asyncio.gather(*tasks, return_exceptions=True)
 

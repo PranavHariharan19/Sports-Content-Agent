@@ -114,3 +114,23 @@ async def test_router_batch_generation(router_setup):
     assert len(results) == 3
     assert [r.text for r in results] == ["Answer 1", "Answer 2", "Answer 3"]
 
+
+@pytest.mark.asyncio
+async def test_router_preferred_provider_and_safe_fallback_model(router_setup):
+    """preferred_provider tries that provider first and falls back using each provider's own default model."""
+    router, p_primary, p_secondary, _ = router_setup
+
+    # 1. Preferred provider succeeds first
+    req1 = LLMRequest(prompt="Verify beat 1", preferred_provider="secondary")
+    res1 = await router.generate(req1)
+    assert res1.provider == "secondary"
+    assert res1.model == "s-model"
+
+    # 2. Preferred provider fails with explicit model override -> fallback still gets primary's default model
+    p_secondary.simulate_error = True
+    req2 = LLMRequest(prompt="Verify beat 2", preferred_provider="secondary", model="custom-sec-model")
+    res2 = await router.generate(req2)
+    assert res2.provider == "primary"
+    assert res2.model == "p-model"
+    assert p_primary.call_history[-1].model == "p-model"
+

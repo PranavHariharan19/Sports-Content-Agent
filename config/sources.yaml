@@ -6,6 +6,8 @@ tiers:
     domains:
       - "fia.com"
       - "formula1.com"
+      - "api.jolpi.ca"
+      - "api.football-data.org"
       - "icc-cricket.com"
       - "bcci.tv"
       - "premierleague.com"

@@ -15,6 +15,7 @@ class LLMRequest(BaseModel):
     prompt: str
     system_prompt: Optional[str] = None
     model: Optional[str] = None
+    preferred_provider: Optional[str] = None
     temperature: float = 0.0
     max_tokens: Optional[int] = None
     response_schema: Optional[Dict[str, Any]] = None

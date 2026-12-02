@@ -5,6 +5,7 @@ from app.logging_config import get_logger
 from pipeline.db import DatabaseManager
 from pipeline.sources_fetcher import SourceFetcher
 from pipeline.sources_trust import SourceTrustManager
+from pipeline.sports_data import OfficialSportsDataService
 from pipeline.state_machine import PipelineStateMachine
 from pipeline.syndication import SyndicationDeduplicator
 from schemas.common import JobStatus, SourceTier, StageName
@@ -26,12 +27,16 @@ class SourcesPipelineStage:
         trust_manager: Optional[SourceTrustManager] = None,
         fetcher: Optional[SourceFetcher] = None,
         deduplicator: Optional[SyndicationDeduplicator] = None,
+        sports_data: Optional[OfficialSportsDataService] = None,
+        enable_official_apis: bool = True,
     ):
         self.db = db
         self.state_machine = state_machine or PipelineStateMachine(db)
         self.trust_manager = trust_manager or SourceTrustManager()
         self.fetcher = fetcher or SourceFetcher(self.trust_manager)
         self.deduplicator = deduplicator or SyndicationDeduplicator()
+        self.sports_data = sports_data or OfficialSportsDataService()
+        self.enable_official_apis = enable_official_apis
 
     async def fetch_and_store_sources_for_job(
         self,
@@ -43,17 +48,20 @@ class SourcesPipelineStage:
         if not job:
             raise ValueError(f"Job not found: {job_id}")
 
-        # Retrieve chosen topic articles
+        # Retrieve chosen topic articles and topic metadata
         articles_to_fetch: List[Dict[str, Any]] = []
+        chosen_topic: Dict[str, Any] = {}
         if article_overrides:
             articles_to_fetch = article_overrides
+            chosen_topic = {"articles": article_overrides}
         else:
             # Look up chosen topic from ranking stage runs
             stage_runs = self.db.get_stage_runs_for_job(job_id)
             for sr in reversed(stage_runs):
                 output = sr.get_output()
                 if "chosen_topic" in output:
-                    articles_to_fetch = output["chosen_topic"].get("articles", [])
+                    chosen_topic = output["chosen_topic"]
+                    articles_to_fetch = chosen_topic.get("articles", [])
                     break
 
             if not articles_to_fetch:
@@ -61,7 +69,7 @@ class SourcesPipelineStage:
 
         logger.info("Fetching %d source articles for job %s", len(articles_to_fetch), job_id)
 
-        # Concurrently fetch and process article web pages
+        # Concurrently fetch and process HTML web pages (skipping JSON sports API URLs handled separately)
         tasks = [
             self.fetcher.fetch_and_process_source(
                 job_id=job_id,
@@ -70,13 +78,23 @@ class SourcesPipelineStage:
                 published_at=art.get("published_at"),
             )
             for art in articles_to_fetch
-            if art.get("url")
+            if art.get("url") and not OfficialSportsDataService.is_official_api_url(art.get("url", ""))
         ]
 
-        sources = await asyncio.gather(*tasks)
+        sources = list(await asyncio.gather(*tasks))
+
+        # Enrich with official Tier 1 structured sports data (Football-Data v4 / Jolpica F1)
+        if self.enable_official_apis and not article_overrides:
+            official_source = await self.sports_data.enrich_chosen_topic(
+                job_id=job_id,
+                sport=job.sport,
+                chosen_topic=chosen_topic,
+            )
+            if official_source:
+                sources.append(official_source)
 
         # Run syndication de-duplication
-        deduped_sources = self.deduplicator.deduplicate(list(sources))
+        deduped_sources = self.deduplicator.deduplicate(sources)
 
         # Persist all sources in SQLite
         for src in deduped_sources:

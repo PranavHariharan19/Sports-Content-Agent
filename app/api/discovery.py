@@ -51,7 +51,10 @@ async def run_discovery(
         job_id = job.job_id
 
     trust_manager = SourceTrustManager()
-    discovery_engine = DiscoveryEngine(trust_manager)
+    discovery_engine = DiscoveryEngine(
+        trust_manager,
+        enable_official_apis=(cfg.app.env != "test"),
+    )
     clustering_engine = StoryClusteringEngine(trust_manager)
     ranking_engine = ViralityRankingEngine(
         trust_manager=trust_manager,

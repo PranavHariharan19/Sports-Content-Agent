@@ -42,9 +42,16 @@ Output a JSON object with this exact schema:
 class ScriptVerifier:
     """Independent LLM entailment verifier (Section 6.9)."""
 
-    def __init__(self, llm_router: LLMRouter, verifier_model: Optional[str] = None):
+    def __init__(
+        self,
+        llm_router: LLMRouter,
+        verifier_model: Optional[str] = None,
+        preferred_provider: Optional[str] = "groq",
+    ):
         self.router = llm_router
         self.verifier_model = verifier_model
+        self.preferred_provider = preferred_provider
+        self.last_model_used: Optional[str] = None
 
     async def verify_beat(
         self,
@@ -75,6 +82,7 @@ class ScriptVerifier:
             prompt=prompt,
             system_prompt=VERIFIER_SYSTEM_PROMPT,
             model=self.verifier_model,
+            preferred_provider=self.preferred_provider,
             temperature=0.0,
             response_schema={
                 "type": "object",
@@ -88,6 +96,7 @@ class ScriptVerifier:
 
         try:
             response = await self.router.generate(request)
+            self.last_model_used = response.model
             raw = response.text.strip()
             if raw.startswith("```json"):
                 raw = raw[7:]

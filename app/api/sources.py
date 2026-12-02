@@ -5,6 +5,7 @@ from app.logging_config import get_logger
 from pipeline.db import DatabaseManager
 from pipeline.sources_stage import SourcesPipelineStage
 from pipeline.state_machine import PipelineStateMachine
+from schemas.config import RootConfig
 from schemas.sources import SourceFetchResult, StoredSource
 
 logger = get_logger(__name__)
@@ -20,11 +21,16 @@ def get_state_machine(request: Request) -> PipelineStateMachine:
     return request.app.state.state_machine
 
 
+def get_config(request: Request) -> RootConfig:
+    return request.app.state.config
+
+
 @router.post("/{job_id}/fetch-sources", response_model=SourceFetchResult)
 async def fetch_sources_for_job(
     job_id: str,
     db: DatabaseManager = Depends(get_db),
     sm: PipelineStateMachine = Depends(get_state_machine),
+    cfg: RootConfig = Depends(get_config),
 ) -> SourceFetchResult:
     """Fetch full ground-truth texts for the chosen topic, enforce trust tiers,
 
@@ -34,7 +40,11 @@ async def fetch_sources_for_job(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    stage = SourcesPipelineStage(db=db, state_machine=sm)
+    stage = SourcesPipelineStage(
+        db=db,
+        state_machine=sm,
+        enable_official_apis=(cfg.app.env != "test"),
+    )
     try:
         result = await stage.fetch_and_store_sources_for_job(job_id)
         return result
