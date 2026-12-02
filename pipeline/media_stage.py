@@ -6,7 +6,7 @@ and bespoke 1080x1920 PIL stat cards/graphics grounded in verified facts.
 import json
 from pathlib import Path
 import re
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 import uuid
 
 from app.logging_config import get_logger
@@ -118,6 +118,7 @@ class MediaPipelineStage:
 
         assets: List[MediaAsset] = []
         providers_used = set()
+        used_attributions: Set[str] = set()
 
         # 2. Process visual asset for each beat
         for beat in script.beats:
@@ -155,7 +156,10 @@ class MediaPipelineStage:
                     sport=effective_sport,
                     timing=timing,
                     output_path=asset_file,
+                    exclude_attributions=used_attributions,
                 )
+                if asset.media_type == MediaType.PHOTO and asset.attribution:
+                    used_attributions.add(asset.attribution)
 
             assets.append(asset)
             providers_used.add(asset.source_provider)
@@ -507,22 +511,47 @@ class MediaPipelineStage:
         sport,
         timing: Dict[str, float],
         output_path: Path,
+        exclude_attributions: Optional[Set[str]] = None,
     ) -> MediaAsset:
-        """Fetch high-quality photo from open providers using targeted entity queries."""
+        """Fetch high-quality photo prioritizing Wikimedia across entity queries before stock fallback."""
         queries = self._build_queries_for_beat(beat, cited_facts, sport)
+        people = self._extract_people(beat, cited_facts)
+        person_queries = {f"{p} {sport.value}" for p in people} | set(people)
 
         fetch_result = None
         used_query = None
 
+        # Pass 1: Search Wikimedia Commons across all candidate queries first so specific
+        # athletes, venues, and teams are never shadowed by generic Pexels/Pixabay stock.
         for q in queries:
             fetch_result = await self.fetcher.search_and_download(
                 query=q,
                 output_path=output_path,
                 sport=sport,
+                prefer_provider="wikimedia",
+                exclude_attributions=exclude_attributions,
             )
             if fetch_result:
                 used_query = q
                 break
+
+        # Pass 2: Fall back to Pexels & Pixabay using non-person team/venue/action queries.
+        if not fetch_result:
+            stock_queries = [q for q in queries if q not in person_queries] or queries
+            for q in stock_queries:
+                for stock_prov in ("pexels", "pixabay"):
+                    fetch_result = await self.fetcher.search_and_download(
+                        query=q,
+                        output_path=output_path,
+                        sport=sport,
+                        prefer_provider=stock_prov,
+                        exclude_attributions=exclude_attributions,
+                    )
+                    if fetch_result:
+                        used_query = q
+                        break
+                if fetch_result:
+                    break
 
         if fetch_result:
             provider, attribution = fetch_result

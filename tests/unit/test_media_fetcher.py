@@ -6,7 +6,7 @@ from PIL import Image
 import pytest
 
 from pipeline.media.card_generator import CANVAS_HEIGHT, CANVAS_WIDTH
-from pipeline.media.fetcher import MediaFetcher
+from pipeline.media.fetcher import MediaFetcher, format_sport_query
 from schemas.common import SportType
 
 
@@ -111,3 +111,62 @@ async def test_search_all_fail_returns_none(tmp_path: Path):
 
     assert result is None
     assert not out_file.exists()
+
+
+def test_format_sport_query_avoids_double_tagging():
+    assert format_sport_query("KL Rahul cricket", SportType.CRICKET) == "KL Rahul cricket"
+    assert format_sport_query("KL Rahul", SportType.CRICKET) == "KL Rahul cricket"
+    assert format_sport_query("football goal celebration", SportType.FOOTBALL) == "football goal celebration"
+    assert format_sport_query("Max Verstappen", SportType.F1) == "Max Verstappen f1"
+
+
+@pytest.mark.asyncio
+async def test_wikimedia_filters_diagrams_and_respects_exclusions(tmp_path: Path):
+    fetcher = MediaFetcher()
+    dummy_bytes = _make_dummy_image_bytes(800, 600)
+
+    wiki_response = {
+        "query": {
+            "pages": {
+                "1": {
+                    "index": 1,
+                    "title": "File:2022 New Zealand Football League System.png",
+                    "imageinfo": [{"url": "https://upload.wikimedia.org/diagram.png", "mime": "image/png", "width": 1200, "height": 900}],
+                },
+                "2": {
+                    "index": 2,
+                    "title": "File:Small Thumb.jpg",
+                    "imageinfo": [{"url": "https://upload.wikimedia.org/small.jpg", "mime": "image/jpeg", "width": 150, "height": 120}],
+                },
+                "3": {
+                    "index": 3,
+                    "title": "File:Kane Williamson batting.jpg",
+                    "imageinfo": [{"url": "https://upload.wikimedia.org/kane.jpg", "mime": "image/jpeg", "width": 800, "height": 600}],
+                },
+                "4": {
+                    "index": 4,
+                    "title": "File:Hagley Oval cricket.jpg",
+                    "imageinfo": [{"url": "https://upload.wikimedia.org/hagley.jpg", "mime": "image/jpeg", "width": 900, "height": 600}],
+                },
+            }
+        }
+    }
+
+    mock_api = MagicMock(status_code=200, json=lambda: wiki_response)
+    mock_img = MagicMock(status_code=200, content=dummy_bytes)
+
+    out1 = tmp_path / "out1.jpg"
+    with patch("httpx.AsyncClient.get", side_effect=[mock_api, mock_img]):
+        res1 = await fetcher.search_and_download("New Zealand cricket", out1, SportType.CRICKET, prefer_provider="wikimedia")
+    assert res1 == ("wikimedia", "Wikimedia Commons // Kane Williamson batting.jpg")
+
+    out2 = tmp_path / "out2.jpg"
+    with patch("httpx.AsyncClient.get", side_effect=[mock_api, mock_img]):
+        res2 = await fetcher.search_and_download(
+            "New Zealand cricket",
+            out2,
+            SportType.CRICKET,
+            prefer_provider="wikimedia",
+            exclude_attributions={"Wikimedia Commons // Kane Williamson batting.jpg"},
+        )
+    assert res2 == ("wikimedia", "Wikimedia Commons // Hagley Oval cricket.jpg")

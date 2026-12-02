@@ -213,3 +213,82 @@ def test_queries_avoid_split_names_and_filler_words():
     joined = " | ".join(queries).lower()
     for bad in ("overnight", "rahul national", "devdutt national", "padikkal national", "rain national"):
         assert bad not in joined
+
+
+@pytest.mark.asyncio
+async def test_wikimedia_entity_queries_precede_pexels_fallback(tmp_path: Path):
+    mock_db = MagicMock(spec=DatabaseManager)
+    mock_fetcher = MagicMock()
+    calls = []
+
+    async def fake_search(query, output_path, sport, prefer_provider=None, exclude_attributions=None):
+        calls.append((query, prefer_provider))
+        if query == "KL Rahul" and prefer_provider == "wikimedia":
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_bytes(b"img")
+            return ("wikimedia", "Wikimedia Commons // KL Rahul.jpg")
+        return None
+
+    mock_fetcher.search_and_download = fake_search
+    stage = MediaPipelineStage(db=mock_db, fetcher=mock_fetcher, assets_dir=str(tmp_path))
+
+    beat = ScriptBeat(
+        beat_id=4,
+        beat_type=BeatType.FACTUAL_BEAT,
+        spoken_text="KL Rahul batted calmly for India.",
+        estimated_duration_seconds=5.0,
+    )
+    asset = await stage._fetch_or_fallback_photo(
+        job_id="job_test",
+        beat=beat,
+        cited_facts=[],
+        sport=SportType.CRICKET,
+        timing={"start_ms": 0, "end_ms": 5000, "duration_seconds": 5.0},
+        output_path=tmp_path / "b4.jpg",
+    )
+
+    assert asset.source_provider == "wikimedia"
+    assert asset.attribution == "Wikimedia Commons // KL Rahul.jpg"
+    assert calls[0] == ("KL Rahul cricket", "wikimedia")
+    assert calls[1] == ("KL Rahul", "wikimedia")
+    assert all(prov == "wikimedia" for _, prov in calls)
+
+
+@pytest.mark.asyncio
+async def test_cross_beat_deduplication_excludes_prior_attributions(tmp_path: Path):
+    from schemas.common import JobStatus
+    from schemas.job import JobRecord
+
+    mock_db = MagicMock(spec=DatabaseManager)
+    mock_db.get_job.return_value = JobRecord(job_id="j_dedup", sport=SportType.CRICKET, status=JobStatus.SCRIPT_APPROVED)
+    mock_db.get_sources_for_job.return_value = []
+    mock_db.get_facts_for_job.return_value = []
+    mock_db.get_latest_stage_run.return_value = None
+    mock_db.get_script_for_job.return_value = GeneratedScript(
+        script_id="s_dedup",
+        job_id="j_dedup",
+        headline="India and New Zealand draw Test series",
+        beats=[
+            ScriptBeat(beat_id=1, beat_type=BeatType.HOOK, spoken_text="India and New Zealand share the series!"),
+            ScriptBeat(beat_id=2, beat_type=BeatType.FACTUAL_BEAT, spoken_text="New Zealand and India drew the final Test."),
+        ],
+    )
+
+    mock_fetcher = MagicMock()
+    seen_exclusions = []
+
+    async def fake_search(query, output_path, sport, prefer_provider=None, exclude_attributions=None):
+        seen_exclusions.append(set(exclude_attributions or set()))
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(b"img")
+        if "Wikimedia Commons // India celebration.jpg" not in (exclude_attributions or set()):
+            return ("wikimedia", "Wikimedia Commons // India celebration.jpg")
+        return ("wikimedia", "Wikimedia Commons // New Zealand cricket.jpg")
+
+    mock_fetcher.search_and_download = fake_search
+    stage = MediaPipelineStage(db=mock_db, fetcher=mock_fetcher, assets_dir=str(tmp_path))
+
+    res = await stage.process_media_for_job("j_dedup")
+    assert res.assets[0].attribution == "Wikimedia Commons // India celebration.jpg"
+    assert res.assets[1].attribution == "Wikimedia Commons // New Zealand cricket.jpg"
+    assert "Wikimedia Commons // India celebration.jpg" in seen_exclusions[1]

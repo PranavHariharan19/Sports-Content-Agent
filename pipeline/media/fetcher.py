@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 import re
-from typing import Optional, Tuple
+from typing import Optional, Set, Tuple
 import httpx
 from PIL import Image
 
@@ -13,6 +13,25 @@ from schemas.common import SportType
 logger = get_logger(__name__)
 
 USER_AGENT = "SportsShortsCommandCenter/1.0 (https://github.com/sports-shorts; contact@sportsshorts.local)"
+
+NON_PHOTO_TITLE_TERMS = (
+    "diagram", "system", "chart", "graph", "map", "logo", "emblem", "crest",
+    "flag", "coat of arms", "coat_of_arms", "jersey", "kit", "icon",
+    "satellite", "hierarchy", "bracket", "timeline", "locator", "blank", "outline",
+)
+
+
+def format_sport_query(query: str, sport: SportType) -> str:
+    """Append sport context only when not already present in the query."""
+    q_lower = query.lower()
+    sport_terms = {sport.value}
+    if sport == SportType.F1:
+        sport_terms.update({"formula 1", "formula one", "racing"})
+    elif sport == SportType.FOOTBALL:
+        sport_terms.add("soccer")
+    if any(re.search(rf"\b{re.escape(term)}\b", q_lower) for term in sport_terms):
+        return query
+    return f"{query} {sport.value}"
 
 
 class MediaFetcher:
@@ -36,6 +55,7 @@ class MediaFetcher:
         output_path: Path,
         sport: SportType,
         prefer_provider: Optional[str] = None,
+        exclude_attributions: Optional[Set[str]] = None,
     ) -> Optional[Tuple[str, str]]:
         """Search across providers, download best image, and format to 1080x1920 9:16 vertical canvas.
 
@@ -49,7 +69,7 @@ class MediaFetcher:
 
         # 1. Try Wikimedia Commons (best for specific athletes, teams, venues)
         if not prefer_provider or prefer_provider == "wikimedia":
-            res = await self._search_wikimedia(clean_q, temp_download)
+            res = await self._search_wikimedia(clean_q, temp_download, exclude_attributions=exclude_attributions)
             if res:
                 self.card_generator.fit_to_vertical_9_16(temp_download, output_path)
                 temp_download.unlink(missing_ok=True)
@@ -57,7 +77,7 @@ class MediaFetcher:
 
         # 2. Try Pexels (dynamic sports action photography)
         if self.pexels_api_key and (not prefer_provider or prefer_provider == "pexels"):
-            res = await self._search_pexels(clean_q, temp_download, sport)
+            res = await self._search_pexels(clean_q, temp_download, sport, exclude_attributions=exclude_attributions)
             if res:
                 self.card_generator.fit_to_vertical_9_16(temp_download, output_path)
                 temp_download.unlink(missing_ok=True)
@@ -65,7 +85,7 @@ class MediaFetcher:
 
         # 3. Try Pixabay (general sports photography)
         if self.pixabay_api_key and (not prefer_provider or prefer_provider == "pixabay"):
-            res = await self._search_pixabay(clean_q, temp_download, sport)
+            res = await self._search_pixabay(clean_q, temp_download, sport, exclude_attributions=exclude_attributions)
             if res:
                 self.card_generator.fit_to_vertical_9_16(temp_download, output_path)
                 temp_download.unlink(missing_ok=True)
@@ -74,14 +94,19 @@ class MediaFetcher:
         temp_download.unlink(missing_ok=True)
         return None
 
-    async def _search_wikimedia(self, query: str, dest_path: Path) -> Optional[Tuple[str, str]]:
-        """Search Wikimedia Commons API for images matching query."""
+    async def _search_wikimedia(
+        self,
+        query: str,
+        dest_path: Path,
+        exclude_attributions: Optional[Set[str]] = None,
+    ) -> Optional[Tuple[str, str]]:
+        """Search Wikimedia Commons API for photographic images matching query."""
         url = "https://commons.wikimedia.org/w/api.php"
         params = {
             "action": "query",
             "generator": "search",
             "gsrsearch": f"file:{query}",
-            "gsrlimit": 5,
+            "gsrlimit": 10,
             "prop": "imageinfo",
             "iiprop": "url|size|mime|extmetadata",
             "format": "json",
@@ -96,7 +121,13 @@ class MediaFetcher:
 
                 data = resp.json()
                 pages = data.get("query", {}).get("pages", {})
-                for page_id, page_info in pages.items():
+                if not pages:
+                    return None
+
+                # Build candidates, filtering diagrams/tiny files, preferring JPEG/WebP over PNG,
+                # and preserving MediaWiki search relevance order ("index").
+                candidates = []
+                for page_info in pages.values():
                     imageinfo = page_info.get("imageinfo", [])
                     if not imageinfo:
                         continue
@@ -105,27 +136,52 @@ class MediaFetcher:
                     if mime not in ("image/jpeg", "image/png", "image/webp"):
                         continue
 
+                    width = info.get("width")
+                    height = info.get("height")
+                    if width is not None and height is not None and (width < 400 or height < 300):
+                        continue
+
+                    title = page_info.get("title", "").replace("File:", "")
+                    title_lower = title.lower()
+                    if any(term in title_lower for term in NON_PHOTO_TITLE_TERMS):
+                        continue
+
+                    attribution = f"Wikimedia Commons // {title}"
+                    if exclude_attributions and attribution in exclude_attributions:
+                        continue
+
                     img_url = info.get("url")
                     if not img_url:
                         continue
 
-                    title = page_info.get("title", "").replace("File:", "")
+                    mime_rank = 0 if mime in ("image/jpeg", "image/webp") else 1
+                    search_idx = page_info.get("index", 9999)
+                    candidates.append((mime_rank, search_idx, img_url, title, attribution))
+
+                candidates.sort(key=lambda c: (c[0], c[1]))
+
+                for _, _, img_url, title, attribution in candidates:
                     if await self._download_and_verify(client, img_url, dest_path, headers):
                         logger.info("Found Wikimedia Commons image for query '%s': %s", query, title)
-                        return "wikimedia", f"Wikimedia Commons // {title}"
+                        return "wikimedia", attribution
         except Exception as e:
             logger.debug("Wikimedia search error for '%s': %s", query, str(e))
 
         return None
 
-    async def _search_pexels(self, query: str, dest_path: Path, sport: SportType) -> Optional[Tuple[str, str]]:
+    async def _search_pexels(
+        self,
+        query: str,
+        dest_path: Path,
+        sport: SportType,
+        exclude_attributions: Optional[Set[str]] = None,
+    ) -> Optional[Tuple[str, str]]:
         """Search Pexels API for portrait sports action photography."""
         url = "https://api.pexels.com/v1/search"
-        # Augment query with sport context if needed
-        search_query = f"{query} {sport.value}"
+        search_query = format_sport_query(query, sport)
         params = {
             "query": search_query,
-            "per_page": 5,
+            "per_page": 8,
             "orientation": "portrait",
         }
         headers = {"Authorization": self.pexels_api_key}
@@ -144,24 +200,34 @@ class MediaFetcher:
                         continue
 
                     photographer = photo.get("photographer", "Pexels Creator")
+                    attribution = f"Photo by {photographer} on Pexels"
+                    if exclude_attributions and attribution in exclude_attributions:
+                        continue
+
                     if await self._download_and_verify(client, img_url, dest_path):
                         logger.info("Found Pexels image for query '%s' by %s", search_query, photographer)
-                        return "pexels", f"Photo by {photographer} on Pexels"
+                        return "pexels", attribution
         except Exception as e:
             logger.debug("Pexels search error for '%s': %s", query, str(e))
 
         return None
 
-    async def _search_pixabay(self, query: str, dest_path: Path, sport: SportType) -> Optional[Tuple[str, str]]:
+    async def _search_pixabay(
+        self,
+        query: str,
+        dest_path: Path,
+        sport: SportType,
+        exclude_attributions: Optional[Set[str]] = None,
+    ) -> Optional[Tuple[str, str]]:
         """Search Pixabay API for vertical sports photography."""
         url = "https://pixabay.com/api/"
-        search_query = f"{query} {sport.value}"
+        search_query = format_sport_query(query, sport)
         params = {
             "key": self.pixabay_api_key,
             "q": search_query,
             "image_type": "photo",
             "orientation": "vertical",
-            "per_page": 5,
+            "per_page": 8,
             "safesearch": "true",
         }
 
@@ -179,9 +245,13 @@ class MediaFetcher:
                         continue
 
                     user = hit.get("user", "Pixabay Artist")
+                    attribution = f"Image by {user} on Pixabay"
+                    if exclude_attributions and attribution in exclude_attributions:
+                        continue
+
                     if await self._download_and_verify(client, img_url, dest_path):
                         logger.info("Found Pixabay image for query '%s' by %s", search_query, user)
-                        return "pixabay", f"Image by {user} on Pixabay"
+                        return "pixabay", attribution
         except Exception as e:
             logger.debug("Pixabay search error for '%s': %s", query, str(e))
 
