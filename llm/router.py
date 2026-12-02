@@ -66,7 +66,7 @@ class LLMRouter:
 
         # Groq
         groq_cfg = providers_cfg.get("groq")
-        groq_model = groq_cfg.model if groq_cfg else "llama-3.3-70b-versatile"
+        groq_model = groq_cfg.model if groq_cfg else "openai/gpt-oss-120b"
         groq_url = groq_cfg.base_url if groq_cfg and groq_cfg.base_url else "https://api.groq.com/openai/v1"
         self.providers["groq"] = GroqProvider(
             default_model=groq_model,

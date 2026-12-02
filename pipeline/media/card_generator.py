@@ -154,25 +154,25 @@ class MediaCardGenerator:
         img = Image.new("RGB", (self.width, self.height), (8, 12, 20))
         draw = ImageDraw.Draw(img, "RGBA")
 
-        # Color schemes based on sport
+        # Color schemes based on sport (using ASCII/TrueType-safe labels without missing emoji glyphs)
         if sport == SportType.FOOTBALL:
             bg_top = (4, 25, 20)
             bg_bottom = (3, 8, 14)
             badge_color = (16, 185, 129)       # Neon Emerald
             stat_color = (250, 204, 21)        # Gold / Yellow
-            sport_label = "⚽ FOOTBALL SPOTLIGHT"
+            sport_label = "FOOTBALL SPOTLIGHT"
         elif sport == SportType.CRICKET:
             bg_top = (4, 20, 48)
             bg_bottom = (4, 6, 18)
             badge_color = (6, 182, 212)        # Cyan
             stat_color = (251, 191, 36)        # Bright Amber
-            sport_label = "🏏 CRICKET SPOTLIGHT"
+            sport_label = "CRICKET SPOTLIGHT"
         else:  # F1
             bg_top = (35, 8, 8)
             bg_bottom = (8, 8, 10)
             badge_color = (239, 68, 68)        # Racing Red
             stat_color = (255, 255, 255)       # High-contrast White
-            sport_label = "🏎️ FORMULA 1 SPOTLIGHT"
+            sport_label = "FORMULA 1 SPOTLIGHT"
 
         # 1. Base Gradient Background
         for y in range(self.height):

@@ -115,6 +115,11 @@ class MediaPipelineStage:
 
         job_assets_dir = self.assets_dir / job_id
         job_assets_dir.mkdir(parents=True, exist_ok=True)
+        current_beat_ids = {b.beat_id for b in script.beats}
+        for stale_file in job_assets_dir.glob("beat_*.jpg"):
+            m = re.match(r"beat_(\d+)\.jpg$", stale_file.name)
+            if m and int(m.group(1)) not in current_beat_ids:
+                stale_file.unlink(missing_ok=True)
 
         assets: List[MediaAsset] = []
         providers_used = set()
@@ -164,8 +169,8 @@ class MediaPipelineStage:
             assets.append(asset)
             providers_used.add(asset.source_provider)
 
-        # 3. Save media assets to database
-        self.db.save_media_assets(assets)
+        # 3. Save media assets to database (replacing any stale/orphan beats for this job)
+        self.db.save_media_assets(assets, replace_all_for_job=True)
 
         total_duration = assets[-1].end_sec if assets else 0.0
         result = MediaStageResult(
@@ -225,7 +230,7 @@ class MediaPipelineStage:
         return effective
 
     def _get_beat_timings(self, job_id: str, script: GeneratedScript) -> Dict[int, Dict[str, float]]:
-        """Extract sub-second timing bounds per beat from the latest voice stage run."""
+        """Extract contiguous visual timing bounds per beat covering inter-beat pauses."""
         timings: Dict[int, Dict[str, float]] = {}
         latest_run = self.db.get_latest_stage_run(job_id=job_id, stage_name=StageName.VOICE)
 
@@ -233,12 +238,21 @@ class MediaPipelineStage:
             try:
                 data = json.loads(latest_run.output_json)
                 voice_res = VoiceStageResult(**data)
-                for bt in voice_res.beat_timings:
-                    timings[bt.beat_id] = {
-                        "start_ms": bt.start_ms,
-                        "end_ms": bt.end_ms,
-                        "duration_seconds": bt.duration_ms / 1000.0,
-                    }
+                ordered = list(voice_res.beat_timings)
+                if ordered:
+                    total_audio_ms = int(round((voice_res.total_duration_seconds or 0.0) * 1000))
+                    for idx, bt in enumerate(ordered):
+                        start_ms = 0 if idx == 0 else bt.start_ms
+                        if idx + 1 < len(ordered):
+                            end_ms = max(bt.end_ms, ordered[idx + 1].start_ms)
+                        else:
+                            end_ms = max(bt.end_ms, total_audio_ms)
+                        dur_ms = max(0, end_ms - start_ms)
+                        timings[bt.beat_id] = {
+                            "start_ms": start_ms,
+                            "end_ms": end_ms,
+                            "duration_seconds": dur_ms / 1000.0,
+                        }
             except Exception as e:
                 logger.debug("Could not parse beat timings from voice stage: %s", str(e))
 

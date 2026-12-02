@@ -852,23 +852,34 @@ class DatabaseManager:
                     beat.verifier_verdict = VerificationVerdict.CONTRADICTED
 
         script.override_logs.append(override_entry)
+        script.total_words = sum(b.word_count for b in script.beats)
+        script.estimated_duration_seconds = round(sum(b.estimated_duration_seconds for b in script.beats), 1)
+        script.all_supported = all(
+            b.verifier_verdict == VerificationVerdict.SUPPORTED or b.human_override
+            for b in script.beats
+        )
+        script.lint_passed = all(len(b.lint_errors) == 0 or b.human_override for b in script.beats)
         self.save_script(script)
         logger.info("Recorded human override on beat %d for job %s: action=%s, reason=%s", beat_id, job_id, action, reason)
         return self.get_script_for_job(job_id)
 
-    def save_media_assets(self, assets: List[MediaAsset]) -> None:
+    def save_media_assets(self, assets: List[MediaAsset], replace_all_for_job: bool = False) -> None:
         """Persist or update grounded media assets for a job."""
         if not assets:
             return
 
         now = datetime.now(timezone.utc).isoformat()
+        job_id = assets[0].job_id
         with self.get_connection() as conn:
+            if replace_all_for_job:
+                conn.execute("DELETE FROM media_assets WHERE job_id = ?", (job_id,))
             for a in assets:
-                # Remove existing asset for this job and beat to prevent duplicate rows
-                conn.execute(
-                    "DELETE FROM media_assets WHERE job_id = ? AND beat_id = ?",
-                    (a.job_id, a.beat_id),
-                )
+                if not replace_all_for_job:
+                    # Remove existing asset for this job and beat to prevent duplicate rows
+                    conn.execute(
+                        "DELETE FROM media_assets WHERE job_id = ? AND beat_id = ?",
+                        (a.job_id, a.beat_id),
+                    )
                 conn.execute(
                     """
                     INSERT INTO media_assets (

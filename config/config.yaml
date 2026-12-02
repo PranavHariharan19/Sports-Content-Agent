@@ -22,7 +22,7 @@ llm:
       daily_request_limit: 1500
       rpm_limit: 15
     groq:
-      model: "llama-3.3-70b-versatile"
+      model: "openai/gpt-oss-120b"
       base_url: "https://api.groq.com/openai/v1"
       daily_request_limit: 14400
       rpm_limit: 30

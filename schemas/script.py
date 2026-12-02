@@ -43,7 +43,7 @@ class GeneratedScript(BaseModel):
     total_words: int = 0
     estimated_duration_seconds: float = 0.0
     model_used: str = "gemini-2.5-flash"
-    verifier_model_used: str = "llama-3.3-70b-versatile"
+    verifier_model_used: str = "openai/gpt-oss-120b"
     lint_passed: bool = True
     all_supported: bool = True
     is_approved: bool = False

@@ -156,13 +156,26 @@ class ScriptPipelineStage:
                 issues.append(f"{len(lint_failed)} beats with lint errors")
             raise ValueError(f"Cannot approve script: {', '.join(issues)}. Override or edit them first.")
 
-        # When human approves, accept remaining beats under human authority
+        # When human approves, accept remaining beats under human authority and log audit trail
         if unsupported or lint_failed:
+            now = datetime.now(timezone.utc).isoformat()
             for b in script.beats:
                 if (b.is_factual and b.verifier_verdict != VerificationVerdict.SUPPORTED) or len(b.lint_errors) > 0:
                     if not b.human_override:
                         b.human_override = True
                         b.human_override_reason = "Human approved at Checkpoint 2"
+                        script.override_logs.append({
+                            "timestamp": now,
+                            "beat_id": b.beat_id,
+                            "action": "approve_force",
+                            "reason": b.human_override_reason,
+                            "previous_verdict": b.verifier_verdict.value,
+                        })
+            script.all_supported = all(
+                b.verifier_verdict == VerificationVerdict.SUPPORTED or b.human_override
+                for b in script.beats
+            )
+            script.lint_passed = all(len(b.lint_errors) == 0 or b.human_override for b in script.beats)
             self.db.save_script(script)
 
         # Update approval in DB

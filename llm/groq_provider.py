@@ -10,7 +10,7 @@ class GroqProvider(OpenAICompatibleProvider):
     def __init__(
         self,
         api_key: Optional[str] = None,
-        default_model: str = "llama-3.3-70b-versatile",
+        default_model: str = "openai/gpt-oss-120b",
         base_url: str = "https://api.groq.com/openai/v1",
         timeout_seconds: float = 30.0,
     ):

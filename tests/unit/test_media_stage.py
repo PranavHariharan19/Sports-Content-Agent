@@ -292,3 +292,109 @@ async def test_cross_beat_deduplication_excludes_prior_attributions(tmp_path: Pa
     assert res.assets[0].attribution == "Wikimedia Commons // India celebration.jpg"
     assert res.assets[1].attribution == "Wikimedia Commons // New Zealand cricket.jpg"
     assert "Wikimedia Commons // India celebration.jpg" in seen_exclusions[1]
+
+
+def test_contiguous_beat_timings_close_pauses():
+    import json
+    from schemas.voice import AudioMetadata, BeatTimestamp, SubtitleFileRecord, VoiceStageResult
+    from schemas.job import StageRunRecord
+
+    mock_db = MagicMock(spec=DatabaseManager)
+    voice_res = VoiceStageResult(
+        job_id="j_timings",
+        audio=AudioMetadata(audio_path="a.mp3", duration_seconds=15.0, voice_used="en-GB-RyanNeural", word_count=30),
+        subtitles=SubtitleFileRecord(job_id="j_timings", ass_path="a.ass", srt_path="a.srt", chunk_count=6, word_count=30),
+        words_total=30,
+        total_duration_seconds=15.0,
+        beat_timings=[
+            BeatTimestamp(beat_id=1, start_ms=100, end_ms=4300, spoken_text="One", word_count=10),
+            BeatTimestamp(beat_id=2, start_ms=5200, end_ms=10100, spoken_text="Two", word_count=10),
+            BeatTimestamp(beat_id=3, start_ms=11000, end_ms=14800, spoken_text="Three", word_count=10),
+        ],
+    )
+    mock_db.get_latest_stage_run.return_value = StageRunRecord(
+        job_id="j_timings",
+        stage_name=StageName.VOICE,
+        output_json=json.dumps(voice_res.model_dump(mode="json")),
+        status="COMPLETED",
+    )
+
+    stage = MediaPipelineStage(db=mock_db)
+    script = GeneratedScript(
+        script_id="s_t",
+        job_id="j_timings",
+        headline="Test",
+        beats=[
+            ScriptBeat(beat_id=1, beat_type=BeatType.HOOK, spoken_text="One"),
+            ScriptBeat(beat_id=2, beat_type=BeatType.FACTUAL_BEAT, spoken_text="Two"),
+            ScriptBeat(beat_id=3, beat_type=BeatType.CLOSING, spoken_text="Three"),
+        ],
+    )
+    timings = stage._get_beat_timings("j_timings", script)
+    assert timings[1]["start_ms"] == 0
+    assert timings[1]["end_ms"] == 5200
+    assert timings[2]["start_ms"] == 5200
+    assert timings[2]["end_ms"] == 11000
+    assert timings[3]["start_ms"] == 11000
+    assert timings[3]["end_ms"] == 15000
+    total_sec = sum(v["duration_seconds"] for v in timings.values())
+    assert total_sec == pytest.approx(15.0, abs=0.01)
+
+
+@pytest.mark.asyncio
+async def test_orphan_media_rows_and_files_removed_on_regeneration(db_manager: DatabaseManager, tmp_path: Path):
+    from schemas.common import JobStatus
+    from schemas.media import MediaAsset
+
+    db_manager.create_job("j_orphan", SportType.CRICKET)
+    db_manager.update_job_status("j_orphan", JobStatus.SCRIPT_APPROVED)
+
+    # Seed an initial 3-beat storyboard + orphan file on disk
+    job_dir = tmp_path / "j_orphan"
+    job_dir.mkdir(parents=True, exist_ok=True)
+    stale_img = job_dir / "beat_3.jpg"
+    stale_img.write_bytes(b"stale")
+
+    db_manager.save_media_assets([
+        MediaAsset(
+            asset_id="m1", job_id="j_orphan", beat_id=1, media_type=MediaType.STAT_CARD,
+            file_path=str(job_dir / "beat_1.jpg"), source_provider="pil_stat_card",
+            headline="H1", caption_text="One", start_ms=0, end_ms=3000, duration_seconds=3.0,
+        ),
+        MediaAsset(
+            asset_id="m2", job_id="j_orphan", beat_id=2, media_type=MediaType.STAT_CARD,
+            file_path=str(job_dir / "beat_2.jpg"), source_provider="pil_stat_card",
+            headline="H2", caption_text="Two", start_ms=3000, end_ms=6000, duration_seconds=3.0,
+        ),
+        MediaAsset(
+            asset_id="m3", job_id="j_orphan", beat_id=3, media_type=MediaType.STAT_CARD,
+            file_path=str(stale_img), source_provider="pil_stat_card",
+            headline="H3", caption_text="Three", start_ms=6000, end_ms=9000, duration_seconds=3.0,
+        ),
+    ])
+
+    # Now save a 2-beat script (beat 3 removed)
+    db_manager.save_script(GeneratedScript(
+        script_id="s_orphan_2",
+        job_id="j_orphan",
+        headline="Two Beat Script",
+        beats=[
+            ScriptBeat(beat_id=1, beat_type=BeatType.HOOK, spoken_text="India wins!"),
+            ScriptBeat(beat_id=2, beat_type=BeatType.CLOSING, spoken_text="What a finish."),
+        ],
+        is_approved=True,
+    ))
+
+    mock_fetcher = MagicMock()
+    async def fake_search(query, output_path, sport, prefer_provider=None, exclude_attributions=None):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(b"fresh")
+        return ("wikimedia", f"Wikimedia Commons // {query}.jpg")
+    mock_fetcher.search_and_download = fake_search
+
+    stage = MediaPipelineStage(db=db_manager, fetcher=mock_fetcher, assets_dir=str(tmp_path))
+    res = await stage.process_media_for_job("j_orphan")
+
+    assert res.total_assets == 2
+    assert [a.beat_id for a in db_manager.get_media_assets_for_job("j_orphan")] == [1, 2]
+    assert not stale_img.exists()

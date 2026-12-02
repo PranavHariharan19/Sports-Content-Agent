@@ -261,3 +261,63 @@ def test_script_draft_fails_when_no_verified_facts(test_client: TestClient, db_m
     resp = test_client.post(f"/api/jobs/{job_id}/draft-script")
     assert resp.status_code == 400
     assert "No usable verified facts" in resp.json()["detail"]
+
+
+def test_force_approve_logs_override_audit_and_edit_updates_totals(test_client: TestClient, db_manager: DatabaseManager):
+    """Force approval must record override_logs entries and beat edits must update script total_words."""
+    job_id = "job-script-audit"
+    db_manager.create_job(job_id=job_id, sport=SportType.F1)
+    db_manager.update_job_status(job_id, JobStatus.FACTS_VERIFIED)
+    _seed_facts(db_manager, job_id)
+
+    with patch("llm.router.LLMRouter.generate") as mock_gen:
+        mock_gen.side_effect = [
+            LLMResponse(
+                text=SAMPLE_SCRIPT_JSON,
+                provider="gemini",
+                model="gemini-3.5-flash-lite",
+                usage=TokenUsage(prompt_tokens=100, completion_tokens=100, total_tokens=200),
+            ),
+            LLMResponse(
+                text=VERIFIER_UNSUPPORTED_JSON,
+                provider="groq",
+                model="openai/gpt-oss-120b",
+                usage=TokenUsage(prompt_tokens=40, completion_tokens=20, total_tokens=60),
+            ),
+            LLMResponse(
+                text=VERIFIER_SUPPORTED_JSON,
+                provider="groq",
+                model="openai/gpt-oss-120b",
+                usage=TokenUsage(prompt_tokens=40, completion_tokens=20, total_tokens=60),
+            ),
+        ]
+
+        draft_resp = test_client.post(f"/api/jobs/{job_id}/draft-script")
+        assert draft_resp.status_code == 200
+        draft_data = draft_resp.json()
+        assert draft_data["verifier_model_used"] == "openai/gpt-oss-120b"
+        orig_words = draft_data["total_words"]
+
+    # Edit beat 1 to add 4 extra words -> total_words must increase cleanly
+    edit_resp = test_client.post(
+        f"/api/jobs/{job_id}/override-beat",
+        json={
+            "beat_id": 1,
+            "action": "edit",
+            "edited_text": "Did Lewis Hamilton just pull off the greatest comeback win of the entire season right here?",
+            "override_reason": "Pacing refinement",
+        },
+    )
+    assert edit_resp.status_code == 200
+    assert edit_resp.json()["total_words"] > orig_words
+
+    # Force-approve remaining UNSUPPORTED beat 2 -> must log audit entry in override_logs
+    approve_resp = test_client.post(f"/api/jobs/{job_id}/approve-script?force=true")
+    assert approve_resp.status_code == 200
+    approved = approve_resp.json()
+    assert approved["is_approved"] is True
+    assert approved["all_supported"] is True
+    assert any(
+        entry.get("beat_id") == 2 and entry.get("action") == "approve_force"
+        for entry in approved["override_logs"]
+    )
