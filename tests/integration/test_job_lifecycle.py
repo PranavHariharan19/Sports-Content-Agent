@@ -58,7 +58,18 @@ def test_dashboard_ui_renders_clean_controls(test_client: TestClient, db_manager
         assert res.status_code == 200
         html = res.text
         assert '<dialog id="mediaModal" closedby="any"' in html
+        assert '<dialog id="overrideDialog" closedby="any"' in html
+        assert '<dialog id="confirmDialog" closedby="any"' in html
+        assert 'id="toastRegion"' in html
+        assert 'data-page="discover"' in html
+        assert 'data-page="script"' in html
+        assert 'data-page="studio"' in html
+        assert 'data-page="export"' in html
+        assert 'data-page="research"' not in html
+        assert "#0B1020" in html
+        assert "#A3E635" in html
         assert "relative z-10 absolute" not in html
+        assert "function navigateTo(" in html
         assert "function resetWorkflowSections()" in html
         assert "function escapeHtml(" in html
         assert "async function readErrorMessage(" in html

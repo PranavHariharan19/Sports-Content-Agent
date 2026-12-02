@@ -1,469 +1,822 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sports Shorts Command Center</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            pitch: {
+              bg: '#0B1020',
+              well: '#0E1426',
+              card: '#131B2F',
+              elevated: '#1A2540',
+              border: '#263559',
+              hover: '#334778',
+            },
+            volt: {
+              DEFAULT: '#A3E635',
+              light: '#BEF264',
+              dark: '#65A30D',
+            },
+            indigoStudio: {
+              DEFAULT: '#818CF8',
+              deep: '#4F46E5',
+            }
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-    body { font-family: 'Inter', sans-serif; }
-    dialog#mediaModal:modal {
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
+
+    :root {
+      --bg-canvas: #0B1020;
+      --bg-card: #131B2F;
+      --bg-elevated: #1A2540;
+      --border-line: #263559;
+      --accent-volt: #A3E635;
+      --accent-indigo: #818CF8;
+    }
+
+    body {
+      background-color: var(--bg-canvas);
+      background-image:
+        radial-gradient(ellipse 80% 40% at 50% -10%, rgba(99, 102, 241, 0.16), transparent),
+        radial-gradient(ellipse 50% 30% at 90% 10%, rgba(163, 230, 53, 0.07), transparent);
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    }
+
+    /* Native <dialog> modal scroll containment & Pitchside backdrop */
+    dialog.studio-dialog:modal {
       overscroll-behavior: contain;
     }
-    dialog#mediaModal::backdrop {
-      background-color: rgba(0, 0, 0, 0.8);
-      backdrop-filter: blur(4px);
+    dialog.studio-dialog::backdrop {
+      background-color: rgba(7, 10, 22, 0.78);
+      backdrop-filter: blur(6px);
       overflow: hidden;
       overscroll-behavior: contain;
     }
+
+    /* Accessible current-page nav indicator (never color alone) */
+    .nav-step-btn[aria-current="page"] {
+      background-color: #1A2540;
+      color: #F1F5F9;
+      border-color: #A3E635;
+      box-shadow: 0 0 0 1px rgba(163, 230, 53, 0.25), 0 8px 20px -8px rgba(163, 230, 53, 0.35);
+    }
+    .nav-step-btn[aria-current="page"] .step-index {
+      background-color: #A3E635;
+      color: #09110A;
+    }
+
+    /* Popover toast layer */
+    #toastRegion {
+      position: fixed;
+      top: 1rem;
+      right: 1rem;
+      z-index: 70;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      max-width: min(24rem, calc(100vw - 2rem));
+      pointer-events: none;
+    }
+    .toast-item {
+      pointer-events: auto;
+      position: static;
+      margin: 0;
+    }
+    @supports not selector(:popover-open) {
+      [popover]:not(.\:popover-open) {
+        display: none;
+      }
+    }
+
+    /* Clean thin scrollbars */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0B1020; }
+    ::-webkit-scrollbar-thumb { background: #263559; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334778; }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen">
-  <!-- Top Navigation Header -->
-  <header class="border-b border-slate-800 bg-slate-900/60 backdrop-blur sticky top-0 z-50">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-      <div class="flex items-center space-x-3">
-        <span class="text-2xl">⚡</span>
+<body class="bg-pitch-bg text-slate-100 min-h-screen flex flex-col selection:bg-volt selection:text-slate-950">
+
+  <!-- Toast Notification Region (Non-blocking feedback) -->
+  <div id="toastRegion" role="region" aria-label="Notifications"></div>
+  <div id="ariaLiveRegion" class="sr-only" aria-live="polite"></div>
+
+  <!-- Top Studio Header -->
+  <header class="border-b border-pitch-border bg-pitch-bg/85 backdrop-blur-md sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-volt to-emerald-400 flex items-center justify-center shadow-lg shadow-volt/20 text-slate-950 shrink-0">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+        </div>
         <div>
-          <h1 class="text-lg font-bold bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-100 leading-tight">
             Sports Shorts Command Center
           </h1>
-          <p class="text-xs text-slate-400">Zero-Cost &bull; Human-in-the-Loop AI Shorts</p>
+          <p class="text-[11px] text-slate-400 font-medium">
+            Zero-Cost &bull; Grounded AI Pipeline &bull; Human-in-the-Loop
+          </p>
         </div>
       </div>
-      <div class="flex items-center space-x-3">
-        <div class="flex items-center space-x-2">
+
+      <!-- Active Job Controls -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex items-center">
           <label for="jobHistorySelect" class="sr-only">Switch recent job</label>
-          <select id="jobHistorySelect" onchange="if (this.value) loadJobById(this.value)" class="hidden bg-slate-950 border border-slate-700 text-slate-300 text-xs rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-cyan-400">
+          <select id="jobHistorySelect" onchange="if (this.value) loadJobById(this.value)" class="hidden bg-pitch-well border border-pitch-border text-slate-200 text-xs rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-volt max-w-[230px]">
             <option value="">Recent Jobs…</option>
           </select>
         </div>
-        <div id="jobStatusBadge" class="hidden px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-          Job: <span id="activeJobIdText">None</span> &bull; <span id="activeJobStatusText">IDLE</span>
+
+        <div id="jobStatusBadge" class="hidden inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono bg-pitch-card border border-pitch-border text-slate-200">
+          <span class="w-2 h-2 rounded-full bg-volt animate-pulse"></span>
+          <span>Job <strong id="activeJobIdText" class="text-volt">None</strong></span>
+          <span class="text-slate-600">&bull;</span>
+          <span id="activeJobStatusText" class="text-indigoStudio font-semibold">IDLE</span>
         </div>
+
+        <button type="button" onclick="startNewStoryView()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-pitch-elevated hover:bg-pitch-hover text-slate-100 border border-pitch-border transition">
+          <svg class="w-3.5 h-3.5 text-volt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>New Story</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Primary 4-Page Pipeline Navigation -->
+    <div class="border-t border-pitch-border/70 bg-pitch-well/90">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+        <nav aria-label="Pipeline stages" class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <button type="button" id="nav-discover" data-nav="discover" onclick="navigateTo('discover')" aria-current="page" class="nav-step-btn flex items-center justify-between px-3 py-2 rounded-xl border border-pitch-border bg-pitch-card/70 hover:bg-pitch-elevated text-left text-xs font-semibold text-slate-300 transition">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <span class="step-index w-5 h-5 rounded-md bg-pitch-elevated text-slate-300 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">1</span>
+              <span class="truncate">Discover Stories</span>
+            </span>
+            <span id="step-state-discover" class="text-[10px] font-mono text-slate-400 ml-2 shrink-0">READY</span>
+          </button>
+
+          <button type="button" id="nav-script" data-nav="script" onclick="navigateTo('script')" class="nav-step-btn flex items-center justify-between px-3 py-2 rounded-xl border border-pitch-border bg-pitch-card/70 hover:bg-pitch-elevated text-left text-xs font-semibold text-slate-300 transition">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <span class="step-index w-5 h-5 rounded-md bg-pitch-elevated text-slate-300 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">2</span>
+              <span class="truncate">Script Studio</span>
+            </span>
+            <span id="step-state-script" class="text-[10px] font-mono text-slate-500 ml-2 shrink-0">CHECKPOINT 2</span>
+          </button>
+
+          <button type="button" id="nav-studio" data-nav="studio" onclick="navigateTo('studio')" class="nav-step-btn flex items-center justify-between px-3 py-2 rounded-xl border border-pitch-border bg-pitch-card/70 hover:bg-pitch-elevated text-left text-xs font-semibold text-slate-300 transition">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <span class="step-index w-5 h-5 rounded-md bg-pitch-elevated text-slate-300 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">3</span>
+              <span class="truncate">Voice &amp; Visuals</span>
+            </span>
+            <span id="step-state-studio" class="text-[10px] font-mono text-slate-500 ml-2 shrink-0">AUDIO + MEDIA</span>
+          </button>
+
+          <button type="button" id="nav-export" data-nav="export" onclick="navigateTo('export')" class="nav-step-btn flex items-center justify-between px-3 py-2 rounded-xl border border-pitch-border bg-pitch-card/70 hover:bg-pitch-elevated text-left text-xs font-semibold text-slate-300 transition">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <span class="step-index w-5 h-5 rounded-md bg-pitch-elevated text-slate-300 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">4</span>
+              <span class="truncate">Render &amp; Publish</span>
+            </span>
+            <span id="step-state-export" class="text-[10px] font-mono text-slate-500 ml-2 shrink-0">CHECKPOINT 3</span>
+          </button>
+        </nav>
       </div>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    <!-- Checkpoint Notification Banner -->
-    <div id="checkpointBanner" class="hidden mb-6 p-4 rounded-xl border border-cyan-500/30 bg-cyan-950/40 text-cyan-200 flex items-center justify-between">
-      <div class="flex items-center space-x-3">
-        <span class="text-xl">🎯</span>
-        <div>
-          <div id="checkpointTitle" class="font-semibold text-sm">Checkpoint 1: Topic Selected!</div>
-          <div id="selectedTopicTitle" class="text-xs text-cyan-300">Ready for Stage 3: Source Verification</div>
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- =================================================================== -->
+    <!-- PAGE 1: STORY DISCOVERY & RECENT JOBS QUEUE                         -->
+    <!-- =================================================================== -->
+    <section id="page-discover" data-page="discover" class="space-y-6">
+
+      <!-- Active Checkpoint / Action Banner -->
+      <div id="checkpointBanner" class="hidden p-4 rounded-2xl border border-indigoStudio/40 bg-pitch-card/95 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-start gap-3">
+          <div class="w-9 h-9 rounded-xl bg-indigoStudio/15 border border-indigoStudio/30 text-indigoStudio flex items-center justify-center shrink-0 mt-0.5">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+          </div>
+          <div>
+            <div id="checkpointTitle" class="font-bold text-sm text-slate-100">Checkpoint 1: Topic Selected!</div>
+            <div id="selectedTopicTitle" class="text-xs text-slate-300 mt-0.5">Ready for source grounding, fact extraction &amp; scripting</div>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <span id="checkpointStatusBadge" class="text-[11px] px-2.5 py-1 rounded-lg bg-pitch-well text-indigoStudio border border-pitch-border font-mono">STATUS: TOPIC_CHOSEN</span>
+          <button type="button" id="nextStageBtn" onclick="runSourceAndScriptPipeline()" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-volt text-slate-950 hover:bg-volt-light active:scale-95 transition shadow-md shadow-volt/15">
+            Draft &amp; Verify Script &rarr;
+          </button>
         </div>
       </div>
-      <div class="flex items-center space-x-3">
-        <button id="nextStageBtn" onclick="runSourceAndScriptPipeline()" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-cyan-400 text-slate-950 hover:bg-cyan-300 transition shadow">
-          Draft & Verify Script &rarr;
+
+      <!-- Discovery Controls Strip -->
+      <div class="bg-pitch-card border border-pitch-border rounded-2xl p-5 shadow-xl">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1 font-mono">Sport</span>
+            <button type="button" onclick="setSport('football')" id="btn-football" class="sport-tab inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition bg-volt text-slate-950">
+              <span>Football</span>
+            </button>
+            <button type="button" onclick="setSport('cricket')" id="btn-cricket" class="sport-tab inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition bg-pitch-elevated text-slate-300 hover:bg-pitch-hover">
+              <span>Cricket</span>
+            </button>
+            <button type="button" onclick="setSport('f1')" id="btn-f1" class="sport-tab inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition bg-pitch-elevated text-slate-300 hover:bg-pitch-hover">
+              <span>Formula 1</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4">
+            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+              <input type="checkbox" id="emotionScoreToggle" class="rounded border-pitch-border bg-pitch-well text-volt focus:ring-volt">
+              <span>LLM Emotion Boost</span>
+            </label>
+            <button type="button" id="discoverBtn" onclick="runDiscovery()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-volt text-slate-950 hover:bg-volt-light shadow-lg shadow-volt/15 active:scale-95 transition">
+              <svg id="discoverSpinner" class="hidden w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+              <span id="discoverText">Discover Trending Stories</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2-Column Discovery Workspace -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Ranked Candidates Feed (8 cols) -->
+        <div class="lg:col-span-8 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-200 flex items-center gap-2">
+              <span>Ranked Story Candidates</span>
+              <span id="candidateCount" class="text-[11px] px-2 py-0.5 rounded-full bg-pitch-elevated text-volt font-mono border border-pitch-border">0</span>
+            </h2>
+            <span class="text-xs text-slate-400">Checkpoint 1: Pick 1 story</span>
+          </div>
+
+          <!-- Loading Skeletons -->
+          <div id="loadingIndicator" class="hidden space-y-3">
+            <div class="p-5 rounded-2xl bg-pitch-card border border-pitch-border animate-pulse space-y-3">
+              <div class="h-3 w-32 bg-pitch-elevated rounded"></div>
+              <div class="h-5 w-3/4 bg-pitch-elevated rounded"></div>
+              <div class="h-3 w-1/2 bg-pitch-elevated rounded"></div>
+            </div>
+            <div class="p-5 rounded-2xl bg-pitch-card border border-pitch-border animate-pulse space-y-3">
+              <div class="h-3 w-28 bg-pitch-elevated rounded"></div>
+              <div class="h-5 w-2/3 bg-pitch-elevated rounded"></div>
+              <div class="h-3 w-1/3 bg-pitch-elevated rounded"></div>
+            </div>
+            <p class="text-xs text-center text-slate-400 font-mono">Scanning RSS feeds, Reddit velocity &amp; Wikipedia pageviews…</p>
+          </div>
+
+          <!-- Empty State -->
+          <div id="emptyState" class="py-14 px-6 text-center border border-dashed border-pitch-border rounded-2xl bg-pitch-card/40">
+            <div class="w-11 h-11 rounded-2xl bg-pitch-elevated border border-pitch-border text-indigoStudio flex items-center justify-center mx-auto mb-3">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>
+            </div>
+            <h3 class="text-sm font-bold text-slate-200">No Candidate Stories Loaded</h3>
+            <p class="text-xs text-slate-400 mt-1">Select a sport above and click <strong class="text-volt">Discover Trending Stories</strong>.</p>
+          </div>
+
+          <!-- Candidate Cards List -->
+          <div id="candidatesList" class="space-y-3"></div>
+        </div>
+
+        <!-- Recent Jobs Queue Rail (4 cols) -->
+        <aside class="lg:col-span-4 bg-pitch-card border border-pitch-border rounded-2xl p-4 space-y-3 lg:sticky lg:top-32">
+          <div class="flex items-center justify-between border-b border-pitch-border pb-3">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 font-mono">Recent Jobs Queue</h2>
+            <button type="button" onclick="refreshJobHistory(currentJobId)" class="text-[11px] font-mono text-indigoStudio hover:text-volt transition">Refresh</button>
+          </div>
+          <div id="recentJobsQueue" class="space-y-2 max-h-[540px] overflow-y-auto pr-1">
+            <p class="text-xs text-slate-500 py-4 text-center">Loading job history…</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PAGE 2 (UI VIEW 2): SCRIPT STUDIO & EVIDENCE PROVENANCE (CKPT 2)    -->
+    <!-- =================================================================== -->
+    <section id="page-script" data-page="script" class="hidden space-y-6">
+      <div id="scriptEmptyNotice" class="py-14 px-6 text-center border border-dashed border-pitch-border rounded-2xl bg-pitch-card/50 space-y-3">
+        <h2 class="text-base font-bold text-slate-200">No Script Drafted for Current Job</h2>
+        <p class="text-xs text-slate-400">Select a story in Step 1 and run <strong class="text-volt">Draft &amp; Verify Script</strong> first.</p>
+        <button type="button" onclick="navigateTo('discover')" class="px-4 py-2 rounded-xl text-xs font-bold bg-pitch-elevated hover:bg-pitch-hover text-slate-100 border border-pitch-border transition">
+          &larr; Go to Discover Stories
         </button>
-        <span id="checkpointStatusBadge" class="text-xs px-2.5 py-1 rounded bg-cyan-500/20 text-cyan-300 font-mono">STATUS: TOPIC_CHOSEN</span>
       </div>
-    </div>
 
-    <!-- Script Review View (Checkpoint 2) -->
-    <div id="scriptReviewSection" class="hidden mb-8 space-y-6">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-4">
-        <div>
-          <h2 class="text-xl font-bold text-slate-100 flex items-center space-x-2">
-            <span>📝 Checkpoint 2: Script Review & Provenance</span>
-          </h2>
-          <p class="text-xs text-slate-400 mt-1">Each sentence is paired with exact evidence quotes and independent verifier verdicts.</p>
-        </div>
-        <div class="flex items-center space-x-4">
-          <div class="text-xs text-slate-400 font-mono bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800">
-            Duration: <strong id="scriptDuration" class="text-emerald-400">0s</strong> &bull; Words: <strong id="scriptWords" class="text-emerald-400">0</strong>
+      <div id="scriptReviewSection" class="hidden space-y-6">
+        <!-- Studio Summary Header -->
+        <div class="bg-pitch-card border border-pitch-border rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-indigoStudio/15 text-indigoStudio border border-indigoStudio/30">Checkpoint 2</span>
+              <h2 class="text-lg font-extrabold text-slate-100">Script Studio &amp; Evidence Provenance</h2>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">Click any beat card to inspect its verbatim source quotes and audit trail.</p>
           </div>
-          <button id="approveScriptBtn" onclick="approveScript()" class="px-5 py-2 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition shadow-lg disabled:opacity-40 disabled:cursor-not-allowed">
-            Approve Script &rarr;
-          </button>
-        </div>
-      </div>
-
-      <!-- Detected Fact Conflicts Panel -->
-      <div id="conflictsPanel" class="hidden p-4 rounded-xl border border-amber-500/40 bg-amber-950/20 space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-amber-300 flex items-center gap-2">
-            <span>⚠️</span> Detected Factual Conflicts
-          </h3>
-          <span class="text-xs text-amber-200/80 font-mono">Select winning verified claim below</span>
-        </div>
-        <div id="conflictsList" class="space-y-2"></div>
-      </div>
-
-      <!-- Beats List Container -->
-      <div id="scriptBeatsList" class="space-y-4"></div>
-    </div>
-
-    <!-- Voice & Subtitles Section (Milestone 7) -->
-    <div id="voiceSection" class="hidden mb-8 bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between pb-4 border-b border-slate-800 gap-4">
-        <div>
-          <h2 class="text-xl font-bold text-slate-100 flex items-center space-x-2">
-            <span>🎙️ Voiceover & Subtitle Captions</span>
-            <span class="text-xs px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono border border-cyan-500/30">Milestone 7</span>
-          </h2>
-          <p class="text-xs text-slate-400 mt-1">
-            Natural commentator voice synthesis paired with 9:16 vertical word-by-word highlighted ASS captions.
-          </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <!-- Voice Selector Dropdown -->
-          <div class="flex items-center space-x-2">
-            <label for="voiceSelect" class="text-xs text-slate-400 font-semibold">Voice:</label>
-            <select id="voiceSelect" class="bg-slate-950 border border-slate-700 text-slate-200 text-xs rounded-lg px-3 py-2 font-medium focus:outline-none focus:border-cyan-400">
-              <option value="en-GB-RyanNeural" selected>Ryan (UK - Authority / Commentator)</option>
-              <option value="en-GB-ThomasNeural">Thomas (UK - Fast & Energetic)</option>
-              <option value="en-US-ChristopherNeural">Christopher (US - Confident)</option>
-              <option value="en-US-GuyNeural">Guy (US - Broadcast Anchor)</option>
-              <option value="en-AU-WilliamNeural">William (AU - Energetic Cricket)</option>
-              <option value="en-GB-SoniaNeural">Sonia (UK - Studio Anchor)</option>
-            </select>
-          </div>
-          <button id="generateVoiceBtn" onclick="generateVoiceAndCaptions()" class="flex items-center space-x-2 px-5 py-2 rounded-xl text-sm font-bold bg-cyan-400 text-slate-950 hover:bg-cyan-300 active:scale-95 transition shadow-lg">
-            <span id="generateVoiceIcon">⚡</span>
-            <span id="generateVoiceText">Generate Voice & Captions</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Generated Voice Preview Container -->
-      <div id="voicePreviewContainer" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <!-- Left Side: Player & Stats & Downloads (7 cols) -->
-        <div class="lg:col-span-7 space-y-4">
-          <!-- Audio Player Card -->
-          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-            <div class="flex items-center justify-between text-xs text-slate-400">
-              <span class="font-semibold text-slate-300 flex items-center gap-2">
-                <span>🔊</span> Broadcast Audio Track
-              </span>
-              <span id="voiceBadge" class="font-mono text-cyan-400 px-2 py-0.5 rounded bg-cyan-950 border border-cyan-800">en-GB-RyanNeural</span>
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="text-xs text-slate-300 font-mono bg-pitch-well px-3.5 py-2 rounded-xl border border-pitch-border flex items-center gap-3">
+              <span>Est. Duration: <strong id="scriptDuration" class="text-volt">0s</strong></span>
+              <span class="text-slate-600">|</span>
+              <span>Words: <strong id="scriptWords" class="text-emerald-400">0</strong> <span class="text-slate-500 text-[10px]">(target 80–120)</span></span>
             </div>
-            <audio id="voiceAudioPlayer" controls class="w-full h-11 rounded-lg outline-none" preload="auto"></audio>
-            <div class="grid grid-cols-3 gap-2 pt-2 text-center text-xs font-mono">
-              <div class="p-2 rounded bg-slate-900 border border-slate-800/80">
-                <div class="text-slate-400 text-[10px] uppercase">Duration</div>
-                <div id="audioDurationText" class="font-bold text-emerald-400 text-sm mt-0.5">0.0s</div>
-              </div>
-              <div class="p-2 rounded bg-slate-900 border border-slate-800/80">
-                <div class="text-slate-400 text-[10px] uppercase">Spoken Words</div>
-                <div id="audioWordsText" class="font-bold text-cyan-400 text-sm mt-0.5">0</div>
-              </div>
-              <div class="p-2 rounded bg-slate-900 border border-slate-800/80">
-                <div class="text-slate-400 text-[10px] uppercase">Pacing</div>
-                <div id="audioPacingText" class="font-bold text-amber-400 text-sm mt-0.5">0 wps</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- File Downloads & Subtitle Assets -->
-          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-            <div class="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-              Render Assets & Synchronized Captions
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <a id="downloadAssBtn" href="#" download class="flex items-center justify-center space-x-1.5 p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-cyan-300 transition">
-                <span>📄</span>
-                <span>Burn-In (.ass)</span>
-              </a>
-              <a id="downloadSrtBtn" href="#" download class="flex items-center justify-center space-x-1.5 p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 transition">
-                <span>📝</span>
-                <span>Subtitles (.srt)</span>
-              </a>
-              <a id="downloadAudioBtn" href="#" download class="flex items-center justify-center space-x-1.5 p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-emerald-300 transition">
-                <span>🎵</span>
-                <span>Voice Track (.mp3)</span>
-              </a>
-            </div>
-            <div class="text-[11px] text-slate-400 leading-relaxed pt-1">
-              The <code class="text-cyan-400 bg-slate-900 px-1 py-0.5 rounded">.ass</code> file includes 1080x1920 vertical canvas sizing, 420px lower-third safe zone, and active-word yellow accent highlight (<code class="text-yellow-400">&H0000FFFF&</code>) ready for FFmpeg.
-            </div>
-          </div>
-        </div>
-
-        <!-- Right Side: 9:16 Shorts Screen Mockup with Realtime Synced Captions (5 cols) -->
-        <div class="lg:col-span-5 flex flex-col items-center">
-          <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-            <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>9:16 Shorts Real-time Caption Preview</span>
-          </div>
-          <!-- Phone Frame (9:16 ratio) -->
-          <div id="phoneScreenMockup" class="w-64 h-[440px] rounded-3xl bg-black border-4 border-slate-700 shadow-2xl relative overflow-hidden flex flex-col justify-between p-4 bg-cover bg-center transition-all duration-300">
-            <!-- Background Tint Overlay for Subtitle Legibility -->
-            <div id="phoneBgOverlay" class="absolute inset-0 bg-black/40 pointer-events-none transition-opacity"></div>
-
-            <!-- Top Mockup Status Bar -->
-            <div class="relative z-10 flex items-center justify-between text-[10px] font-mono">
-              <span id="previewBeatBadge" class="px-2 py-0.5 rounded bg-slate-800/90 text-cyan-300 font-semibold border border-slate-700">BEAT #1</span>
-              <span id="playerPlaybackTime" class="text-slate-300 bg-black/60 px-1.5 py-0.5 rounded">00:00.0</span>
-            </div>
-
-            <!-- Center Video Area Placeholder -->
-            <div id="phonePlaceholderCenter" class="relative z-10 text-center text-slate-400 text-xs my-auto">
-              <div class="text-3xl opacity-50 mb-1">🎬</div>
-              <div class="text-[10px] uppercase font-mono tracking-widest text-slate-400">Vertical Canvas (1080x1920)</div>
-            </div>
-
-            <!-- Lower-Third Safe Zone Subtitle Display (MarginV=420 safe zone) -->
-            <div class="relative z-10 mb-6 px-2 text-center min-h-[90px] flex items-center justify-center">
-              <div id="liveCaptionDisplay" class="text-white font-black text-base tracking-tight uppercase leading-snug drop-shadow-[0_2px_6px_rgba(0,0,0,1)]">
-                <span class="text-xs text-slate-400 font-normal italic lowercase">Press Play on audio to view word-level animated highlighting</span>
-              </div>
-            </div>
-
-            <!-- Mock YouTube Shorts Right-Rail Actions -->
-            <div class="absolute z-10 right-3 bottom-14 flex flex-col items-center space-y-3 opacity-75 text-xs text-white">
-              <div class="text-center">👍<div class="text-[9px]">Like</div></div>
-              <div class="text-center">💬<div class="text-[9px]">Remix</div></div>
-              <div class="text-center">↗️<div class="text-[9px]">Share</div></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Media Grounding & Visual Storyboard Section (Milestone 8) -->
-    <div id="mediaSection" class="hidden mb-8 bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between pb-4 border-b border-slate-800 gap-4">
-        <div>
-          <h2 class="text-xl font-bold text-slate-100 flex items-center space-x-2">
-            <span>🖼️ Media Grounding & Visual Storyboard</span>
-            <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono border border-emerald-500/30">Milestone 8</span>
-          </h2>
-          <p class="text-xs text-slate-400 mt-1">
-            Grounded 1080x1920 vertical visuals per beat from Wikimedia Commons, Pexels, Pixabay, and bespoke PIL stat cards.
-          </p>
-        </div>
-        <div class="flex items-center space-x-3">
-          <button id="generateMediaBtn" onclick="generateMediaAssets()" class="flex items-center space-x-2 px-5 py-2 rounded-xl text-sm font-bold bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-95 transition shadow-lg">
-            <span id="generateMediaIcon">⚡</span>
-            <span id="generateMediaText">Ground & Generate Media</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Storyboard Grid -->
-      <div id="mediaStoryboardContainer" class="hidden space-y-4">
-        <div class="flex items-center justify-between text-xs text-slate-400">
-          <span>Visual Timeline (<span id="mediaTotalAssetsText">0</span> beat assets &bull; <span id="mediaTotalDurationText">0.0s</span>)</span>
-          <span id="mediaProvidersBadge" class="font-mono text-slate-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Providers: Wikimedia, PIL</span>
-        </div>
-        <div id="storyboardCardsList" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"></div>
-      </div>
-    </div>
-
-    <!-- Video Rendering & Checkpoint 3 Section (Milestone 9) -->
-    <div id="renderSection" class="hidden mb-8 bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between pb-4 border-b border-slate-800 gap-4">
-        <div>
-          <h2 class="text-xl font-bold text-slate-100 flex items-center space-x-2">
-            <span>🎬 Final Vertical Video Render &amp; Approval</span>
-            <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 font-mono border border-purple-500/30">Milestone 9</span>
-          </h2>
-          <p class="text-xs text-slate-400 mt-1">
-            FFmpeg H.264/AAC compositor combining beat visuals, voiceover audio, and burn-in ASS subtitles (Checkpoint 3).
-          </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <label class="flex items-center space-x-1.5 text-xs text-slate-300 cursor-pointer">
-            <input type="checkbox" id="burnSubtitlesToggle" checked class="rounded border-slate-700 bg-slate-950 text-purple-400 focus:ring-purple-500">
-            <span>Burn-in Captions</span>
-          </label>
-          <label class="flex items-center space-x-1.5 text-xs text-slate-300 cursor-pointer">
-            <input type="checkbox" id="kenBurnsToggle" checked class="rounded border-slate-700 bg-slate-950 text-purple-400 focus:ring-purple-500">
-            <span>Ken Burns Zoom</span>
-          </label>
-          <button type="button" id="renderVideoBtn" onclick="renderVideo()" class="flex items-center space-x-2 px-5 py-2 rounded-xl text-sm font-bold bg-purple-400 text-slate-950 hover:bg-purple-300 active:scale-95 transition shadow-lg">
-            <span id="renderVideoIcon">⚡</span>
-            <span id="renderVideoText">Render Final MP4</span>
-          </button>
-        </div>
-      </div>
-
-      <div id="renderPreviewContainer" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div class="lg:col-span-7 space-y-4">
-          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-            <div class="flex items-center justify-between text-xs text-slate-400">
-              <span class="font-semibold text-slate-300 flex items-center gap-2">
-                <span>🎞️</span> Rendered Output Summary
-              </span>
-              <span id="videoSubtitlesBadge" class="font-mono text-purple-300 px-2 py-0.5 rounded bg-purple-950 border border-purple-800">ASS BURNED</span>
-            </div>
-            <div class="grid grid-cols-3 gap-2 pt-1 text-center text-xs font-mono">
-              <div class="p-2 rounded bg-slate-900 border border-slate-800/80">
-                <div class="text-slate-400 text-[10px] uppercase">Duration</div>
-                <div id="videoDurationText" class="font-bold text-emerald-400 text-sm mt-0.5">0.0s</div>
-              </div>
-              <div class="p-2 rounded bg-slate-900 border border-slate-800/80">
-                <div class="text-slate-400 text-[10px] uppercase">Resolution</div>
-                <div id="videoResolutionText" class="font-bold text-cyan-400 text-sm mt-0.5">1080x1920</div>
-              </div>
-              <div class="p-2 rounded bg-slate-900 border border-slate-800/80">
-                <div class="text-slate-400 text-[10px] uppercase">File Size</div>
-                <div id="videoSizeText" class="font-bold text-amber-400 text-sm mt-0.5">0 MB</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <a id="downloadVideoBtn" href="#" download class="flex items-center justify-center space-x-1.5 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-cyan-300 transition">
-              <span>⬇️</span>
-              <span>Download Final MP4</span>
-            </a>
-            <button type="button" id="approveVideoBtn" onclick="approveVideo()" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow-lg disabled:opacity-50 disabled:cursor-default">
-              Checkpoint 3: Approve Video &rarr;
+            <button type="button" id="approveScriptBtn" onclick="approveScript()" class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-volt text-slate-950 hover:bg-volt-light transition shadow-lg shadow-volt/15 disabled:opacity-40 disabled:cursor-not-allowed">
+              Approve Script &rarr;
             </button>
           </div>
         </div>
 
-        <div class="lg:col-span-5 flex flex-col items-center">
-          <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-            9:16 Rendered MP4 Preview
+        <!-- Detected Fact Conflicts Panel -->
+        <div id="conflictsPanel" class="hidden p-4 rounded-2xl border border-amber-400/40 bg-amber-950/20 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-amber-300">Detected Factual Conflicts</h3>
+            <span class="text-xs text-amber-200/80 font-mono">Select winning verified claim</span>
           </div>
-          <video id="renderedVideoPlayer" controls playsinline preload="metadata" class="w-64 aspect-[9/16] rounded-3xl bg-black border-4 border-slate-700 shadow-2xl object-cover"></video>
+          <div id="conflictsList" class="space-y-2"></div>
+        </div>
+
+        <!-- Split Workspace: Beat Cards (7 cols) + Sticky Provenance Inspector (5 cols) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div id="scriptBeatsList" class="lg:col-span-7 space-y-3"></div>
+
+          <aside class="lg:col-span-5 bg-pitch-card border border-pitch-border rounded-2xl p-5 space-y-4 lg:sticky lg:top-32">
+            <div class="flex items-center justify-between border-b border-pitch-border pb-3">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-indigoStudio font-mono">Provenance &amp; Audit Inspector</h3>
+              <span id="inspectorBeatLabel" class="text-[11px] font-mono text-slate-400">All Beats</span>
+            </div>
+            <div id="provenanceInspectorBody" class="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+              <p class="text-xs text-slate-400">Select a beat on the left to inspect its cited facts and verbatim article quotes.</p>
+            </div>
+            <div class="border-t border-pitch-border pt-3 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-slate-300 font-mono uppercase text-[11px]">Override Audit Log</span>
+                <span id="overrideAuditCount" class="text-[11px] font-mono text-slate-400">0 entries</span>
+              </div>
+              <div id="overrideAuditList" class="space-y-1.5 max-h-36 overflow-y-auto text-[11px] font-mono text-slate-400">
+                <span class="text-slate-500">No manual overrides recorded.</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- Stage Footer Navigation -->
+        <div class="flex items-center justify-between pt-2 border-t border-pitch-border/60">
+          <button type="button" onclick="navigateTo('discover')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-pitch-card hover:bg-pitch-elevated text-slate-300 border border-pitch-border transition">
+            &larr; Back to Discovery
+          </button>
+          <button type="button" id="scriptToStudioBtn" onclick="navigateTo('studio')" class="hidden px-4 py-2 rounded-xl text-xs font-bold bg-indigoStudio hover:bg-indigo-400 text-slate-950 transition">
+            Open Voice &amp; Visual Studio &rarr;
+          </button>
         </div>
       </div>
-    </div>
+    </section>
 
-    <!-- Publishing & MP4 Output Section (Milestone 10) -->
-    <div id="publishSection" class="hidden mb-8 bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between pb-4 border-b border-slate-800 gap-4">
-        <div>
-          <h2 class="text-xl font-bold text-slate-100 flex items-center space-x-2">
-            <span>🚀 Publish Final MP4 &amp; Metadata</span>
-            <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono border border-emerald-500/30">Milestone 10</span>
-          </h2>
-          <p class="text-xs text-slate-400 mt-1">
-            Save the final MP4 into <code class="text-emerald-300 bg-slate-950 px-1 py-0.5 rounded">published/</code> with grounded title, full description, and story-relevant tags (offline, no OAuth).
-          </p>
+    <!-- =================================================================== -->
+    <!-- PAGE 3 (UI VIEW 3): VOICE & VISUAL STUDIO (MILESTONES 7 & 8)        -->
+    <!-- =================================================================== -->
+    <section id="page-studio" data-page="studio" class="hidden space-y-6">
+      <div id="studioEmptyNotice" class="hidden py-14 px-6 text-center border border-dashed border-pitch-border rounded-2xl bg-pitch-card/50 space-y-3">
+        <h2 class="text-base font-bold text-slate-200">Approve Script First</h2>
+        <p class="text-xs text-slate-400">Complete Checkpoint 2 on the <strong class="text-volt">Script Studio</strong> page before synthesizing voice and grounding beat visuals.</p>
+        <button type="button" onclick="navigateTo('script')" class="px-4 py-2 rounded-xl text-xs font-bold bg-pitch-elevated hover:bg-pitch-hover text-slate-100 border border-pitch-border transition">
+          &larr; Go to Script Studio
+        </button>
+      </div>
+
+      <!-- Voice & Captions Panel (Milestone 7) -->
+      <div id="voiceSection" class="hidden bg-pitch-card border border-pitch-border rounded-2xl p-6 shadow-xl space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between pb-4 border-b border-pitch-border gap-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-sky-400/15 text-sky-300 border border-sky-400/30">Milestone 7</span>
+              <h2 class="text-lg font-extrabold text-slate-100">Voiceover Synthesis &amp; Live 9:16 Sync</h2>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">
+              Commentator voiceover paired with beat-aligned word timestamps and burn-in ASS captions.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+              <label for="voiceSelect" class="text-xs text-slate-400 font-mono">Narrator:</label>
+              <select id="voiceSelect" class="bg-pitch-well border border-pitch-border text-slate-100 text-xs rounded-xl px-3 py-2 font-medium focus:outline-none focus:border-volt">
+                <option value="en-GB-RyanNeural" selected>Ryan (UK - Authority / Commentator)</option>
+                <option value="en-GB-ThomasNeural">Thomas (UK - Fast &amp; Energetic)</option>
+                <option value="en-US-ChristopherNeural">Christopher (US - Confident)</option>
+                <option value="en-US-GuyNeural">Guy (US - Broadcast Anchor)</option>
+                <option value="en-AU-WilliamNeural">William (AU - Energetic Cricket)</option>
+                <option value="en-GB-SoniaNeural">Sonia (UK - Studio Anchor)</option>
+              </select>
+            </div>
+            <button type="button" id="generateVoiceBtn" onclick="generateVoiceAndCaptions()" class="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-volt text-slate-950 hover:bg-volt-light active:scale-95 transition shadow-lg shadow-volt/15">
+              <span id="generateVoiceIcon">▶</span>
+              <span id="generateVoiceText">Generate Voice &amp; Captions</span>
+            </button>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <button type="button" onclick="loadPublishPanel(currentJobId, true)" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
-            ↻ Regenerate Metadata
-          </button>
-          <button type="button" id="publishBtn" onclick="publishReleaseBundle()" class="flex items-center space-x-2 px-5 py-2 rounded-xl text-sm font-bold bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-95 transition shadow-lg">
-            <span id="publishIcon">🚀</span>
-            <span id="publishText">Save MP4 to published/</span>
-          </button>
+
+        <!-- Player + 9:16 Live Preview -->
+        <div id="voicePreviewContainer" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div class="lg:col-span-7 space-y-4">
+            <div class="p-4 rounded-xl bg-pitch-well border border-pitch-border space-y-3">
+              <div class="flex items-center justify-between text-xs text-slate-400">
+                <span class="font-semibold text-slate-200">Broadcast Commentary Track</span>
+                <span id="voiceBadge" class="font-mono text-volt px-2 py-0.5 rounded bg-volt/10 border border-volt/30">en-GB-RyanNeural</span>
+              </div>
+              <audio id="voiceAudioPlayer" controls class="w-full h-11 rounded-lg outline-none" preload="auto"></audio>
+              <div class="grid grid-cols-3 gap-2 pt-1 text-center text-xs font-mono">
+                <div class="p-2.5 rounded-lg bg-pitch-card border border-pitch-border">
+                  <div class="text-slate-400 text-[10px] uppercase">Duration</div>
+                  <div id="audioDurationText" class="font-bold text-emerald-400 text-sm mt-0.5">0.0s</div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-pitch-card border border-pitch-border">
+                  <div class="text-slate-400 text-[10px] uppercase">Spoken Words</div>
+                  <div id="audioWordsText" class="font-bold text-indigoStudio text-sm mt-0.5">0</div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-pitch-card border border-pitch-border">
+                  <div class="text-slate-400 text-[10px] uppercase">Pacing</div>
+                  <div id="audioPacingText" class="font-bold text-amber-400 text-sm mt-0.5">0 wps</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-pitch-well border border-pitch-border space-y-3">
+              <div class="text-xs font-bold text-slate-300 uppercase tracking-wider font-mono">Synchronized Caption &amp; Audio Assets</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <a id="downloadAssBtn" href="#" download class="flex items-center justify-center gap-1.5 p-2.5 rounded-xl bg-pitch-card hover:bg-pitch-elevated border border-pitch-border text-xs font-semibold text-sky-300 transition">
+                  <span>Burn-In (.ass)</span>
+                </a>
+                <a id="downloadSrtBtn" href="#" download class="flex items-center justify-center gap-1.5 p-2.5 rounded-xl bg-pitch-card hover:bg-pitch-elevated border border-pitch-border text-xs font-semibold text-slate-200 transition">
+                  <span>Subtitles (.srt)</span>
+                </a>
+                <a id="downloadAudioBtn" href="#" download class="flex items-center justify-center gap-1.5 p-2.5 rounded-xl bg-pitch-card hover:bg-pitch-elevated border border-pitch-border text-xs font-semibold text-volt transition">
+                  <span>Voice Track (.mp3)</span>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- 9:16 Phone Simulator -->
+          <div class="lg:col-span-5 flex flex-col items-center">
+            <div class="text-[11px] font-mono font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-volt animate-pulse"></span>
+              <span>9:16 Shorts Sync Preview</span>
+            </div>
+            <div id="phoneScreenMockup" class="w-64 h-[440px] rounded-3xl bg-black border-4 border-pitch-hover shadow-2xl relative overflow-hidden flex flex-col justify-between p-4 bg-cover bg-center transition-all duration-300">
+              <div id="phoneBgOverlay" class="absolute inset-0 bg-black/45 pointer-events-none"></div>
+
+              <div class="relative z-10 flex items-center justify-between text-[10px] font-mono">
+                <span id="previewBeatBadge" class="px-2 py-0.5 rounded bg-pitch-elevated/90 text-volt font-bold border border-volt/40">BEAT #1</span>
+                <span id="playerPlaybackTime" class="text-slate-200 bg-black/70 px-1.5 py-0.5 rounded">00:00.0</span>
+              </div>
+
+              <div id="phonePlaceholderCenter" class="relative z-10 text-center text-slate-400 text-xs my-auto space-y-1">
+                <div class="text-[10px] uppercase font-mono tracking-widest text-slate-400">1080 &times; 1920 Canvas</div>
+                <div class="text-[11px] text-slate-500">Ground media below to preview visuals</div>
+              </div>
+
+              <div class="relative z-10 mb-6 px-2 text-center min-h-[90px] flex items-center justify-center">
+                <div id="liveCaptionDisplay" class="text-white font-black text-base tracking-tight uppercase leading-snug drop-shadow-[0_2px_6px_rgba(0,0,0,1)]">
+                  <span class="text-xs text-slate-300 font-normal italic lowercase">Press Play to preview word highlighting</span>
+                </div>
+              </div>
+
+              <!-- Mock Right-Rail Actions (Fixed positioning without CSS conflict) -->
+              <div class="absolute z-10 right-3 bottom-14 flex flex-col items-center space-y-3 opacity-80 text-[10px] font-mono text-white pointer-events-none">
+                <div class="flex flex-col items-center gap-0.5"><span class="w-6 h-6 rounded-full bg-black/50 flex items-center justify-center">▲</span><span>Like</span></div>
+                <div class="flex flex-col items-center gap-0.5"><span class="w-6 h-6 rounded-full bg-black/50 flex items-center justify-center">●</span><span>Remix</span></div>
+                <div class="flex flex-col items-center gap-0.5"><span class="w-6 h-6 rounded-full bg-black/50 flex items-center justify-center">↗</span><span>Share</span></div>
+              </div>
+            </div>
+          </div>
         </div>
+      </div>
+
+      <!-- Visual Storyboard Panel (Milestone 8) -->
+      <div id="mediaSection" class="hidden bg-pitch-card border border-pitch-border rounded-2xl p-6 shadow-xl space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between pb-4 border-b border-pitch-border gap-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-volt/15 text-volt border border-volt/30">Milestone 8</span>
+              <h2 class="text-lg font-extrabold text-slate-100">Visual Storyboard (9:16 per Beat)</h2>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">
+              Grounded photos from Wikimedia Commons, Pexels, Pixabay, and custom PIL stat cards. Click any card to preview or replace.
+            </p>
+          </div>
+          <div class="flex items-center gap-3">
+            <button type="button" id="generateMediaBtn" onclick="generateMediaAssets()" class="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-indigoStudio text-slate-950 hover:bg-indigo-300 active:scale-95 transition shadow-lg">
+              <span id="generateMediaIcon">✦</span>
+              <span id="generateMediaText">Ground &amp; Generate Media</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="mediaStoryboardContainer" class="hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 font-mono">
+            <span>Timeline: <strong id="mediaTotalAssetsText" class="text-slate-200">0</strong> beat visuals &bull; <strong id="mediaTotalDurationText" class="text-volt">0.0s</strong></span>
+            <span id="mediaProvidersBadge" class="text-slate-300 bg-pitch-well px-2.5 py-1 rounded-lg border border-pitch-border">Providers: Wikimedia</span>
+          </div>
+          <div id="storyboardCardsList" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5"></div>
+        </div>
+      </div>
+
+      <!-- Stage Footer Navigation -->
+      <div class="flex items-center justify-between pt-2 border-t border-pitch-border/60">
+        <button type="button" onclick="navigateTo('script')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-pitch-card hover:bg-pitch-elevated text-slate-300 border border-pitch-border transition">
+          &larr; Back to Script Studio
+        </button>
+        <button type="button" id="studioToExportBtn" onclick="navigateTo('export')" class="hidden px-4 py-2 rounded-xl text-xs font-extrabold bg-volt hover:bg-volt-light text-slate-950 transition">
+          Proceed to Render &amp; Publish &rarr;
+        </button>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PAGE 4 (UI VIEW 4): RENDER, APPROVAL (CKPT 3) & PUBLISH             -->
+    <!-- =================================================================== -->
+    <section id="page-export" data-page="export" class="hidden space-y-6">
+      <div id="exportEmptyNotice" class="hidden py-14 px-6 text-center border border-dashed border-pitch-border rounded-2xl bg-pitch-card/50 space-y-3">
+        <h2 class="text-base font-bold text-slate-200">Voice &amp; Media Assets Required</h2>
+        <p class="text-xs text-slate-400">Generate commentary voiceover and beat visuals on the <strong class="text-volt">Voice &amp; Visuals</strong> page before rendering the final MP4.</p>
+        <button type="button" onclick="navigateTo('studio')" class="px-4 py-2 rounded-xl text-xs font-bold bg-pitch-elevated hover:bg-pitch-hover text-slate-100 border border-pitch-border transition">
+          &larr; Go to Voice &amp; Visuals
+        </button>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div class="lg:col-span-7 space-y-4">
-          <div>
-            <div class="flex items-center justify-between mb-1">
-              <label for="publishTitle" class="block text-xs font-mono text-slate-400">Title (max 100 chars)</label>
-              <button type="button" onclick="copyPublishField('publishTitle', this)" class="text-[11px] text-cyan-400 hover:text-cyan-300 font-mono">Copy</button>
+        <!-- Left (5 cols): Screening Room & FFmpeg Render -->
+        <div id="renderSection" class="hidden lg:col-span-5 bg-pitch-card border border-pitch-border rounded-2xl p-6 shadow-xl space-y-5 lg:sticky lg:top-32">
+          <div class="border-b border-pitch-border pb-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-indigoStudio/15 text-indigoStudio border border-indigoStudio/30">Milestone 9</span>
+                <h2 class="text-base font-extrabold text-slate-100">Screening Room</h2>
+              </div>
+              <span id="videoSubtitlesBadge" class="text-[10px] font-mono text-indigoStudio px-2 py-0.5 rounded bg-pitch-well border border-pitch-border">ASS BURNED</span>
             </div>
-            <input type="text" id="publishTitle" maxlength="100" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" placeholder="Grounded Shorts title">
-          </div>
-          <div>
-            <div class="flex items-center justify-between mb-1">
-              <label for="publishDescription" class="block text-xs font-mono text-slate-400">Description (Full Story, Highlights &amp; Hashtags)</label>
-              <button type="button" onclick="copyPublishField('publishDescription', this)" class="text-[11px] text-cyan-400 hover:text-cyan-300 font-mono">Copy</button>
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-4 text-xs text-slate-300">
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" id="burnSubtitlesToggle" checked class="rounded border-pitch-border bg-pitch-well text-volt focus:ring-volt">
+                  <span>Captions</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" id="kenBurnsToggle" checked class="rounded border-pitch-border bg-pitch-well text-volt focus:ring-volt">
+                  <span>Ken Burns</span>
+                </label>
+              </div>
+              <button type="button" id="renderVideoBtn" onclick="renderVideo()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold bg-volt text-slate-950 hover:bg-volt-light active:scale-95 transition shadow-md">
+                <span id="renderVideoIcon">▶</span>
+                <span id="renderVideoText">Render Final MP4</span>
+              </button>
             </div>
-            <textarea id="publishDescription" rows="9" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 font-mono leading-relaxed" placeholder="Auto-populated from approved script beats, verified facts, and cited sources"></textarea>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
+          <div id="renderPreviewContainer" class="hidden space-y-4">
+            <div class="flex justify-center">
+              <video id="renderedVideoPlayer" controls playsinline preload="metadata" class="w-64 aspect-[9/16] rounded-3xl bg-black border-4 border-pitch-hover shadow-2xl object-cover"></video>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-center text-xs font-mono">
+              <div class="p-2 rounded-xl bg-pitch-well border border-pitch-border">
+                <div class="text-slate-400 text-[10px] uppercase">Duration</div>
+                <div id="videoDurationText" class="font-bold text-emerald-400 mt-0.5">0.0s</div>
+              </div>
+              <div class="p-2 rounded-xl bg-pitch-well border border-pitch-border">
+                <div class="text-slate-400 text-[10px] uppercase">Canvas</div>
+                <div id="videoResolutionText" class="font-bold text-sky-300 mt-0.5">1080x1920</div>
+              </div>
+              <div class="p-2 rounded-xl bg-pitch-well border border-pitch-border">
+                <div class="text-slate-400 text-[10px] uppercase">Size</div>
+                <div id="videoSizeText" class="font-bold text-volt mt-0.5">0 MB</div>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <a id="downloadVideoBtn" href="#" download class="flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-pitch-well hover:bg-pitch-elevated border border-pitch-border text-xs font-semibold text-slate-200 transition">
+                <span>Download Draft MP4</span>
+              </a>
+              <button type="button" id="approveVideoBtn" onclick="approveVideo()" class="flex-1 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow disabled:opacity-60 disabled:cursor-default">
+                Checkpoint 3: Approve Video &rarr;
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right (7 cols): Milestone 10 Metadata & /published Export -->
+        <div id="publishSection" class="hidden lg:col-span-7 bg-pitch-card border border-pitch-border rounded-2xl p-6 shadow-xl space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-pitch-border pb-4 gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-volt/15 text-volt border border-volt/30">Milestone 10</span>
+                <h2 class="text-lg font-extrabold text-slate-100">Metadata &amp; <code class="text-volt">published/</code> Export</h2>
+              </div>
+              <p class="text-xs text-slate-400 mt-1">Edit title, full description, and story-relevant tags, then write the final MP4 to <code class="text-slate-300">published/</code>.</p>
+            </div>
+            <button type="button" onclick="loadPublishPanel(currentJobId, true)" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-pitch-elevated hover:bg-pitch-hover text-slate-200 border border-pitch-border transition shrink-0">
+              ↻ Regenerate Metadata
+            </button>
+          </div>
+
+          <div class="space-y-4">
+            <!-- Title -->
             <div>
               <div class="flex items-center justify-between mb-1">
-                <label for="publishTags" class="block text-xs font-mono text-slate-400">Relevant Tags (comma separated)</label>
-                <button type="button" onclick="copyPublishField('publishTags', this)" class="text-[11px] text-cyan-400 hover:text-cyan-300 font-mono">Copy</button>
+                <label for="publishTitle" class="text-xs font-mono text-slate-300">Title (<span id="titleCharCount">0</span>/100)</label>
+                <button type="button" onclick="copyPublishField('publishTitle', this)" class="text-[11px] text-indigoStudio hover:text-volt font-mono">Copy Title</button>
               </div>
-              <input type="text" id="publishTags" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 font-mono" placeholder="India vs New Zealand, Cricket, Test Cricket">
+              <input type="text" id="publishTitle" maxlength="100" oninput="updateTitleCounter()" class="w-full bg-pitch-well border border-pitch-border rounded-xl px-3.5 py-2.5 text-xs text-slate-100 focus:outline-none focus:border-volt" placeholder="Grounded Shorts title">
             </div>
+
+            <!-- Description -->
             <div>
               <div class="flex items-center justify-between mb-1">
-                <label for="publishHashtags" class="block text-xs font-mono text-slate-400">Hashtags (space or comma separated)</label>
-                <button type="button" onclick="copyPublishField('publishHashtags', this)" class="text-[11px] text-cyan-400 hover:text-cyan-300 font-mono">Copy</button>
+                <label for="publishDescription" class="text-xs font-mono text-slate-300">Description (Full Story, Highlights &amp; Hashtags)</label>
+                <button type="button" onclick="copyPublishField('publishDescription', this)" class="text-[11px] text-indigoStudio hover:text-volt font-mono">Copy Description</button>
               </div>
-              <input type="text" id="publishHashtags" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 font-mono" placeholder="#Cricket #TestCricket #Shorts">
+              <textarea id="publishDescription" rows="9" class="w-full bg-pitch-well border border-pitch-border rounded-xl px-3.5 py-2.5 text-xs text-slate-100 focus:outline-none focus:border-volt font-mono leading-relaxed" placeholder="Auto-populated from approved script beats, highlights, and hashtags"></textarea>
+            </div>
+
+            <!-- Interactive Tag Chips + Input -->
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="publishTags" class="text-xs font-mono text-slate-300">Relevant Tags (comma separated)</label>
+                <button type="button" onclick="copyPublishField('publishTags', this)" class="text-[11px] text-indigoStudio hover:text-volt font-mono">Copy Tags</button>
+              </div>
+              <div id="publishTagsChips" class="flex flex-wrap gap-1.5 mb-2"></div>
+              <input type="text" id="publishTags" oninput="renderTagChipsFromInputs()" class="w-full bg-pitch-well border border-pitch-border rounded-xl px-3.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-volt font-mono" placeholder="India vs New Zealand, KL Rahul, Test Cricket">
+            </div>
+
+            <!-- Hashtags -->
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="publishHashtags" class="text-xs font-mono text-slate-300">Hashtags</label>
+                <button type="button" onclick="copyPublishField('publishHashtags', this)" class="text-[11px] text-indigoStudio hover:text-volt font-mono">Copy Hashtags</button>
+              </div>
+              <input type="text" id="publishHashtags" class="w-full bg-pitch-well border border-pitch-border rounded-xl px-3.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-volt font-mono" placeholder="#Shorts #Cricket #INDvsNZ">
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-pitch-well border border-pitch-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p id="publishAuditSummary" class="text-[11px] text-slate-400 font-mono">Audit summary ready upon video approval.</p>
+              <button type="button" id="publishBtn" onclick="publishReleaseBundle()" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-volt text-slate-950 hover:bg-volt-light active:scale-95 transition shadow-lg shadow-volt/15 shrink-0">
+                <span id="publishIcon">✓</span>
+                <span id="publishText">Save MP4 to published/</span>
+              </button>
+            </div>
+
+            <div id="publishResultContainer" class="hidden p-4 rounded-xl bg-emerald-950/30 border border-emerald-400/40 space-y-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-emerald-300">Published Successfully (PUBLISHED)</span>
+                <span id="publishMp4SizeText" class="font-mono text-slate-200">0 MB</span>
+              </div>
+              <div id="publishMp4PathText" class="text-[11px] font-mono text-emerald-200 break-all bg-pitch-well p-2.5 rounded-lg border border-pitch-border"></div>
+              <a id="downloadPublishedMp4Btn" href="#" download class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-extrabold transition shadow">
+                <span>Download Published MP4</span>
+              </a>
             </div>
           </div>
         </div>
-
-        <div class="lg:col-span-5 space-y-4">
-          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-            <div class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Verification Audit Summary</div>
-            <p id="publishAuditSummary" class="text-xs text-slate-400 font-mono leading-relaxed">Waiting for Checkpoint 3 approval…</p>
-          </div>
-
-          <div id="publishResultContainer" class="hidden p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/40 space-y-3">
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-bold text-emerald-300">✓ Saved to published/ (PUBLISHED)</span>
-              <span id="publishMp4SizeText" class="font-mono text-slate-300">0 MB</span>
-            </div>
-            <div id="publishMp4PathText" class="text-[11px] font-mono text-emerald-200 break-all bg-slate-950/80 p-2 rounded border border-slate-800"></div>
-            <a id="downloadPublishedMp4Btn" href="#" download class="w-full flex items-center justify-center space-x-2 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition shadow">
-              <span>⬇️</span>
-              <span>Download Published MP4</span>
-            </a>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Controls Bar -->
-    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 mb-8 shadow-xl">
-      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <!-- Sport Filter Pills -->
-        <div class="flex items-center space-x-2">
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 mr-2">Sport:</span>
-          <button onclick="setSport('football')" id="btn-football" class="sport-tab px-4 py-2 rounded-lg text-sm font-semibold transition bg-emerald-500 text-slate-950">
-            ⚽ Football
-          </button>
-          <button onclick="setSport('cricket')" id="btn-cricket" class="sport-tab px-4 py-2 rounded-lg text-sm font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700">
-            🏏 Cricket
-          </button>
-          <button onclick="setSport('f1')" id="btn-f1" class="sport-tab px-4 py-2 rounded-lg text-sm font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700">
-            🏎️ Formula 1
-          </button>
-        </div>
-
-        <!-- Action Button -->
-        <div class="flex items-center space-x-3">
-          <button id="discoverBtn" onclick="runDiscovery()" class="flex items-center space-x-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 hover:from-emerald-400 hover:to-teal-400 shadow-lg shadow-emerald-500/20 active:scale-95 transition">
-            <span id="discoverIcon">⚡</span>
-            <span id="discoverText">Discover Trending Stories</span>
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Candidate Stories Feed -->
-    <div class="space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="text-base font-semibold text-slate-300 flex items-center space-x-2">
-          <span>Top Candidates Ranked by Virality</span>
-          <span id="candidateCount" class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-mono">0</span>
-        </h2>
-        <span class="text-xs text-slate-500">Checkpoint 1: Select 1 story to proceed to scripting</span>
       </div>
 
-      <!-- Loading State -->
-      <div id="loadingIndicator" class="hidden py-16 text-center">
-        <div class="inline-block animate-spin text-3xl mb-3 text-emerald-400">🌀</div>
-        <p class="text-sm text-slate-400">Discovering RSS feeds, Reddit velocity & Wikipedia pageviews...</p>
+      <!-- Stage Footer Navigation -->
+      <div class="flex items-center justify-between pt-2 border-t border-pitch-border/60">
+        <button type="button" onclick="navigateTo('studio')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-pitch-card hover:bg-pitch-elevated text-slate-300 border border-pitch-border transition">
+          &larr; Back to Voice &amp; Visuals
+        </button>
+        <button type="button" onclick="startNewStoryView()" class="px-4 py-2 rounded-xl text-xs font-bold bg-pitch-elevated hover:bg-pitch-hover text-volt border border-pitch-border transition">
+          + Start Another Story
+        </button>
       </div>
+    </section>
 
-      <!-- Empty State -->
-      <div id="emptyState" class="py-16 text-center border border-dashed border-slate-800 rounded-2xl">
-        <span class="text-4xl block mb-2">📰</span>
-        <h3 class="text-sm font-semibold text-slate-300">No Stories Discovered Yet</h3>
-        <p class="text-xs text-slate-500 mt-1">Click "Discover Trending Stories" above to run discovery.</p>
-      </div>
-
-      <!-- Candidate Cards Container -->
-      <div id="candidatesList" class="grid grid-cols-1 gap-4"></div>
-    </div>
   </main>
+
+  <!-- Native Modal Dialog: Replace / Customize Beat Visual -->
+  <dialog id="mediaModal" closedby="any" aria-labelledby="mediaModalTitle" class="studio-dialog m-auto bg-pitch-card border border-pitch-border rounded-2xl max-w-lg w-[calc(100%-2rem)] p-6 shadow-2xl space-y-4 text-slate-100">
+    <div class="flex items-center justify-between">
+      <h2 id="mediaModalTitle" class="text-base font-bold text-slate-100">
+        Replace Visual for Beat #<span id="modalBeatId">1</span>
+      </h2>
+      <button type="button" onclick="closeMediaModal()" aria-label="Close modal" class="text-slate-400 hover:text-slate-100 text-xl leading-none px-1">&times;</button>
+    </div>
+
+    <p id="modalBeatText" class="text-xs text-slate-300 italic line-clamp-2 bg-pitch-well p-3 rounded-xl border border-pitch-border"></p>
+
+    <div class="flex border-b border-pitch-border text-xs font-semibold">
+      <button type="button" id="modalTabPhoto" onclick="switchMediaTab('photo')" class="px-4 py-2 border-b-2 border-volt text-volt font-bold">
+        Search Photo
+      </button>
+      <button type="button" id="modalTabStat" onclick="switchMediaTab('stat_card')" class="px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200">
+        Custom Stat Card
+      </button>
+    </div>
+
+    <div id="modalPhotoContent" class="space-y-3">
+      <div>
+        <label for="modalSearchQuery" class="block text-xs font-mono text-slate-400 mb-1">Search Keywords (Athlete, Team, Match, Action)</label>
+        <input type="text" id="modalSearchQuery" autofocus class="w-full bg-pitch-well border border-pitch-border rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-volt" placeholder="e.g. KL Rahul cricket, Wellington Stadium">
+      </div>
+      <div>
+        <label for="modalProviderSelect" class="block text-xs font-mono text-slate-400 mb-1">Provider Preference</label>
+        <select id="modalProviderSelect" class="w-full bg-pitch-well border border-pitch-border rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-volt">
+          <option value="all">All Providers (Wikimedia Commons, Pexels, Pixabay)</option>
+          <option value="wikimedia">Wikimedia Commons (Athletes &amp; Venues)</option>
+          <option value="pexels">Pexels (Sports Photography)</option>
+          <option value="pixabay">Pixabay (Match Atmosphere)</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="modalStatContent" class="hidden space-y-3">
+      <div>
+        <label for="modalStatValue" class="block text-xs font-mono text-slate-400 mb-1">Stat Value / Metric (e.g. 43 GAMES, 72 RUNS)</label>
+        <input type="text" id="modalStatValue" class="w-full bg-pitch-well border border-pitch-border rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-volt" placeholder="e.g. 43 GAMES">
+      </div>
+      <div>
+        <label for="modalStatLabel" class="block text-xs font-mono text-slate-400 mb-1">Stat Label / Milestone Title</label>
+        <input type="text" id="modalStatLabel" class="w-full bg-pitch-well border border-pitch-border rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-volt" placeholder="e.g. OFFICIAL RECORD">
+      </div>
+    </div>
+
+    <div class="flex items-center justify-end gap-3 pt-2">
+      <button type="button" onclick="closeMediaModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-pitch-elevated hover:bg-pitch-hover text-slate-300 transition">
+        Cancel
+      </button>
+      <button type="button" id="modalApplyBtn" onclick="applyReplaceVisual()" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-volt hover:bg-volt-light text-slate-950 transition flex items-center gap-1.5">
+        <span id="modalApplyIcon">✓</span>
+        <span id="modalApplyText">Apply Visual</span>
+      </button>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Beat Edit & Override (Replaces window.prompt) -->
+  <dialog id="overrideDialog" closedby="any" aria-labelledby="overrideDialogTitle" class="studio-dialog m-auto bg-pitch-card border border-pitch-border rounded-2xl max-w-lg w-[calc(100%-2rem)] p-6 shadow-2xl space-y-4 text-slate-100">
+    <div class="flex items-center justify-between">
+      <h2 id="overrideDialogTitle" class="text-base font-bold text-slate-100">
+        Edit / Override Beat #<span id="overrideBeatIdLabel">1</span>
+      </h2>
+      <button type="button" onclick="closeOverrideDialog()" aria-label="Close modal" class="text-slate-400 hover:text-slate-100 text-xl leading-none px-1">&times;</button>
+    </div>
+
+    <div class="space-y-3">
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label for="overrideTextInput" class="text-xs font-mono text-slate-400">Spoken Sentence</label>
+          <span id="overrideWordEstimate" class="text-[11px] font-mono text-indigoStudio">0 words</span>
+        </div>
+        <textarea id="overrideTextInput" rows="3" oninput="updateOverrideWordCount()" class="w-full bg-pitch-well border border-pitch-border rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-volt"></textarea>
+      </div>
+      <div>
+        <label for="overrideReasonInput" class="block text-xs font-mono text-slate-400 mb-1">Override Audit Reason (min 3 characters)</label>
+        <input type="text" id="overrideReasonInput" class="w-full bg-pitch-well border border-pitch-border rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-volt" placeholder="Verified manually against source text">
+      </div>
+    </div>
+
+    <div class="flex items-center justify-end gap-3 pt-2">
+      <button type="button" onclick="closeOverrideDialog()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-pitch-elevated hover:bg-pitch-hover text-slate-300 transition">
+        Cancel
+      </button>
+      <button type="button" id="overrideSaveBtn" onclick="submitBeatOverride()" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-volt hover:bg-volt-light text-slate-950 transition">
+        Save Override
+      </button>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Reusable Checkpoint Confirmation (Replaces window.confirm) -->
+  <dialog id="confirmDialog" closedby="any" aria-labelledby="confirmDialogTitle" class="studio-dialog m-auto bg-pitch-card border border-pitch-border rounded-2xl max-w-md w-[calc(100%-2rem)] p-6 shadow-2xl space-y-4 text-slate-100">
+    <h2 id="confirmDialogTitle" class="text-base font-bold text-slate-100">Confirm Action</h2>
+    <p id="confirmDialogMessage" class="text-xs text-slate-300 whitespace-pre-line leading-relaxed"></p>
+    <div class="flex items-center justify-end gap-3 pt-2">
+      <button type="button" id="confirmCancelBtn" class="px-4 py-2 rounded-xl text-xs font-semibold bg-pitch-elevated hover:bg-pitch-hover text-slate-300 transition">
+        Cancel
+      </button>
+      <button type="button" id="confirmProceedBtn" autofocus class="px-4 py-2 rounded-xl text-xs font-extrabold bg-volt hover:bg-volt-light text-slate-950 transition">
+        Confirm
+      </button>
+    </div>
+  </dialog>
 
   <script>
     let currentSport = 'football';
     let currentJobId = null;
+    let currentJobStatus = null;
+    let currentPage = 'discover';
     let currentFactsById = {};
     let currentScript = null;
     let currentMediaAssets = [];
@@ -472,6 +825,9 @@
     let voiceResetTimer = null;
     let mediaResetTimer = null;
     let renderResetTimer = null;
+    let overrideTargetBeatId = null;
+    let confirmResolver = null;
+    let selectedBeatForInspector = null;
 
     function escapeHtml(value) {
       return String(value ?? '')
@@ -493,28 +849,155 @@
       return raw;
     }
 
+    function showToast(message, variant = 'info', durationMs = 4500) {
+      const region = document.getElementById('toastRegion');
+      const liveRegion = document.getElementById('ariaLiveRegion');
+      if (liveRegion) liveRegion.textContent = message;
+      if (!region) return;
+
+      const styles = {
+        success: 'bg-pitch-elevated border-emerald-400/50 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-400/50 text-rose-200',
+        warning: 'bg-amber-950/95 border-amber-400/50 text-amber-200',
+        info: 'bg-pitch-elevated border-indigoStudio/50 text-slate-100',
+      };
+      const cls = styles[variant] || styles.info;
+
+      const toast = document.createElement('div');
+      toast.setAttribute('popover', 'manual');
+      toast.className = `toast-item px-4 py-3 rounded-xl border shadow-xl text-xs font-medium flex items-start justify-between gap-3 ${cls}`;
+      toast.innerHTML = `
+        <span class="leading-snug">${escapeHtml(message)}</span>
+        <button type="button" aria-label="Dismiss notification" class="text-slate-400 hover:text-white leading-none text-base shrink-0">&times;</button>
+      `;
+
+      let timer = null;
+      const dismiss = () => {
+        if (timer) clearTimeout(timer);
+        if (typeof toast.hidePopover === 'function') {
+          try { toast.hidePopover(); } catch (_) {}
+        }
+        toast.remove();
+      };
+
+      toast.querySelector('button').addEventListener('click', dismiss);
+      toast.addEventListener('mouseenter', () => { if (timer) clearTimeout(timer); });
+      toast.addEventListener('mouseleave', () => {
+        if (durationMs > 0) timer = setTimeout(dismiss, 2500);
+      });
+
+      region.appendChild(toast);
+      if (typeof toast.showPopover === 'function') {
+        try { toast.showPopover(); } catch (_) {}
+      }
+      if (durationMs > 0) {
+        timer = setTimeout(dismiss, durationMs);
+      }
+    }
+
+    function openConfirmDialog(title, message, proceedLabel = 'Confirm') {
+      return new Promise((resolve) => {
+        const dialog = document.getElementById('confirmDialog');
+        if (!dialog || typeof dialog.showModal !== 'function') {
+          resolve(window.confirm(message));
+          return;
+        }
+        document.getElementById('confirmDialogTitle').textContent = title;
+        document.getElementById('confirmDialogMessage').textContent = message;
+        document.getElementById('confirmProceedBtn').textContent = proceedLabel;
+        confirmResolver = resolve;
+        dialog.showModal();
+      });
+    }
+
+    function navigateTo(pageId, updateHash = true) {
+      const validPages = ['discover', 'script', 'studio', 'export'];
+      const target = validPages.includes(pageId) ? pageId : 'discover';
+      currentPage = target;
+
+      document.querySelectorAll('section[data-page]').forEach(sec => {
+        sec.classList.toggle('hidden', sec.dataset.page !== target);
+      });
+      document.querySelectorAll('button[data-nav]').forEach(btn => {
+        if (btn.dataset.nav === target) {
+          btn.setAttribute('aria-current', 'page');
+        } else {
+          btn.removeAttribute('aria-current');
+        }
+      });
+
+      if (updateHash && window.location.hash !== `#${target}`) {
+        history.replaceState(null, '', `#${target}`);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateNavStepBadges(status) {
+      const sDiscover = document.getElementById('step-state-discover');
+      const sScript = document.getElementById('step-state-script');
+      const sStudio = document.getElementById('step-state-studio');
+      const sExport = document.getElementById('step-state-export');
+
+      const mapStatus = status || 'IDLE';
+      if (sDiscover) sDiscover.textContent = ['RANKED', 'DISCOVERED', 'IDLE'].includes(mapStatus) ? mapStatus : 'DONE ✓';
+      if (sScript) {
+        if (['SCRIPT_APPROVED', 'MEDIA_READY', 'RENDERED', 'VIDEO_APPROVED', 'PUBLISHED'].includes(mapStatus)) {
+          sScript.textContent = 'APPROVED ✓';
+          sScript.className = 'text-[10px] font-mono text-emerald-400 ml-2 shrink-0';
+        } else if (mapStatus === 'SCRIPT_DRAFTED') {
+          sScript.textContent = 'REVIEW';
+          sScript.className = 'text-[10px] font-mono text-volt ml-2 shrink-0';
+        } else {
+          sScript.textContent = 'CHECKPOINT 2';
+          sScript.className = 'text-[10px] font-mono text-slate-500 ml-2 shrink-0';
+        }
+      }
+      if (sStudio) {
+        if (['MEDIA_READY', 'RENDERED', 'VIDEO_APPROVED', 'PUBLISHED'].includes(mapStatus)) {
+          sStudio.textContent = 'READY ✓';
+          sStudio.className = 'text-[10px] font-mono text-emerald-400 ml-2 shrink-0';
+        } else if (mapStatus === 'SCRIPT_APPROVED') {
+          sStudio.textContent = 'ACTIVE';
+          sStudio.className = 'text-[10px] font-mono text-volt ml-2 shrink-0';
+        } else {
+          sStudio.textContent = 'AUDIO + MEDIA';
+          sStudio.className = 'text-[10px] font-mono text-slate-500 ml-2 shrink-0';
+        }
+      }
+      if (sExport) {
+        if (mapStatus === 'PUBLISHED') {
+          sExport.textContent = 'PUBLISHED ✓';
+          sExport.className = 'text-[10px] font-mono text-emerald-400 ml-2 shrink-0';
+        } else if (mapStatus === 'VIDEO_APPROVED') {
+          sExport.textContent = 'APPROVED ✓';
+          sExport.className = 'text-[10px] font-mono text-volt ml-2 shrink-0';
+        } else if (mapStatus === 'RENDERED') {
+          sExport.textContent = 'REVIEW MP4';
+          sExport.className = 'text-[10px] font-mono text-amber-300 ml-2 shrink-0';
+        } else {
+          sExport.textContent = 'CHECKPOINT 3';
+          sExport.className = 'text-[10px] font-mono text-slate-500 ml-2 shrink-0';
+        }
+      }
+    }
+
+    function startNewStoryView() {
+      navigateTo('discover');
+    }
+
     function resetWorkflowSections() {
       currentFactsById = {};
       currentScript = null;
       currentMediaAssets = [];
       lastActiveBeatId = null;
+      selectedBeatForInspector = null;
 
-      if (voiceResetTimer) {
-        clearTimeout(voiceResetTimer);
-        voiceResetTimer = null;
-      }
-      if (mediaResetTimer) {
-        clearTimeout(mediaResetTimer);
-        mediaResetTimer = null;
-      }
-      if (renderResetTimer) {
-        clearTimeout(renderResetTimer);
-        renderResetTimer = null;
-      }
+      [voiceResetTimer, mediaResetTimer, renderResetTimer].forEach(t => { if (t) clearTimeout(t); });
+      voiceResetTimer = mediaResetTimer = renderResetTimer = null;
 
       document.getElementById('checkpointBanner').classList.add('hidden');
       document.getElementById('checkpointTitle').textContent = 'Checkpoint 1: Topic Selected!';
-      document.getElementById('selectedTopicTitle').textContent = 'Ready for Stage 3: Source Verification';
+      document.getElementById('selectedTopicTitle').textContent = 'Ready for source grounding, fact extraction & scripting';
       const nextBtn = document.getElementById('nextStageBtn');
       nextBtn.classList.remove('hidden');
       nextBtn.disabled = false;
@@ -523,15 +1006,22 @@
       document.getElementById('checkpointStatusBadge').textContent = 'STATUS: TOPIC_CHOSEN';
 
       document.getElementById('scriptReviewSection').classList.add('hidden');
+      document.getElementById('scriptEmptyNotice').classList.remove('hidden');
       document.getElementById('conflictsPanel').classList.add('hidden');
       document.getElementById('conflictsList').innerHTML = '';
       document.getElementById('scriptBeatsList').innerHTML = '';
       document.getElementById('scriptDuration').textContent = '0s';
       document.getElementById('scriptWords').textContent = '0';
+      document.getElementById('scriptToStudioBtn').classList.add('hidden');
+      document.getElementById('provenanceInspectorBody').innerHTML =
+        '<p class="text-xs text-slate-400">Select a beat on the left to inspect its cited facts and verbatim article quotes.</p>';
+      document.getElementById('overrideAuditCount').textContent = '0 entries';
+      document.getElementById('overrideAuditList').innerHTML = '<span class="text-slate-500">No manual overrides recorded.</span>';
 
+      document.getElementById('studioEmptyNotice').classList.remove('hidden');
       document.getElementById('voiceSection').classList.add('hidden');
       document.getElementById('voicePreviewContainer').classList.add('hidden');
-      document.getElementById('generateVoiceIcon').textContent = '⚡';
+      document.getElementById('generateVoiceIcon').textContent = '▶';
       document.getElementById('generateVoiceIcon').className = '';
       document.getElementById('generateVoiceText').textContent = 'Generate Voice & Captions';
       const audioEl = document.getElementById('voiceAudioPlayer');
@@ -550,22 +1040,24 @@
       const beatBadge = document.getElementById('previewBeatBadge');
       if (beatBadge) {
         beatBadge.textContent = 'BEAT #1';
-        beatBadge.className = 'px-2 py-0.5 rounded bg-slate-800/90 text-cyan-300 font-semibold border border-slate-700';
+        beatBadge.className = 'px-2 py-0.5 rounded bg-pitch-elevated/90 text-volt font-bold border border-volt/40';
       }
       document.getElementById('playerPlaybackTime').textContent = '00:00.0';
       document.getElementById('liveCaptionDisplay').innerHTML =
-        '<span class="text-xs text-slate-400 font-normal italic lowercase">Press Play on audio to view word-level animated highlighting</span>';
+        '<span class="text-xs text-slate-300 font-normal italic lowercase">Press Play to preview word highlighting</span>';
 
       document.getElementById('mediaSection').classList.add('hidden');
       document.getElementById('mediaStoryboardContainer').classList.add('hidden');
       document.getElementById('storyboardCardsList').innerHTML = '';
-      document.getElementById('generateMediaIcon').textContent = '⚡';
+      document.getElementById('generateMediaIcon').textContent = '✦';
       document.getElementById('generateMediaIcon').className = '';
       document.getElementById('generateMediaText').textContent = 'Ground & Generate Media';
+      document.getElementById('studioToExportBtn').classList.add('hidden');
 
+      document.getElementById('exportEmptyNotice').classList.remove('hidden');
       document.getElementById('renderSection').classList.add('hidden');
       document.getElementById('renderPreviewContainer').classList.add('hidden');
-      document.getElementById('renderVideoIcon').textContent = '⚡';
+      document.getElementById('renderVideoIcon').textContent = '▶';
       document.getElementById('renderVideoIcon').className = '';
       document.getElementById('renderVideoText').textContent = 'Render Final MP4';
       const videoEl = document.getElementById('renderedVideoPlayer');
@@ -578,21 +1070,23 @@
       if (approveVideoBtn) {
         approveVideoBtn.disabled = false;
         approveVideoBtn.textContent = 'Checkpoint 3: Approve Video →';
-        approveVideoBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow-lg disabled:opacity-50 disabled:cursor-default';
+        approveVideoBtn.className = 'flex-1 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow disabled:opacity-60 disabled:cursor-default';
       }
 
       document.getElementById('publishSection').classList.add('hidden');
       document.getElementById('publishResultContainer').classList.add('hidden');
       document.getElementById('publishTitle').value = '';
+      updateTitleCounter();
       document.getElementById('publishDescription').value = '';
       document.getElementById('publishTags').value = '';
+      document.getElementById('publishTagsChips').innerHTML = '';
       document.getElementById('publishHashtags').value = '';
-      document.getElementById('publishAuditSummary').textContent = 'Waiting for Checkpoint 3 approval…';
+      document.getElementById('publishAuditSummary').textContent = 'Audit summary ready upon video approval.';
       document.getElementById('publishMp4PathText').textContent = '';
       const publishBtn = document.getElementById('publishBtn');
       if (publishBtn) {
         publishBtn.disabled = false;
-        document.getElementById('publishIcon').textContent = '🚀';
+        document.getElementById('publishIcon').textContent = '✓';
         document.getElementById('publishText').textContent = 'Save MP4 to published/';
       }
     }
@@ -608,11 +1102,11 @@
       const voiceSection = document.getElementById('voiceSection');
       const container = document.getElementById('voicePreviewContainer');
       const audioEl = document.getElementById('voiceAudioPlayer');
+      document.getElementById('studioEmptyNotice').classList.add('hidden');
 
       try {
         const vRes = await fetch(`/api/jobs/${jobId}/voice`);
         if (!vRes.ok) {
-          // Voice not generated yet; keep voice section visible if approved
           voiceSection.classList.remove('hidden');
           return;
         }
@@ -625,11 +1119,9 @@
         voiceSection.classList.remove('hidden');
         container.classList.remove('hidden');
 
-        // Setup audio source
         audioEl.src = `/api/jobs/${jobId}/audio?t=${Date.now()}`;
         audioEl.load();
 
-        // Populate metadata stats
         const duration = voiceData.audio.duration_seconds || 0;
         const words = voiceData.words_total || 0;
         const pacing = duration > 0 ? (words / duration).toFixed(1) : '0.0';
@@ -646,12 +1138,10 @@
         }
         document.getElementById('generateVoiceText').textContent = 'Regenerate Voice & Captions';
 
-        // Set download links
         document.getElementById('downloadAssBtn').href = `/api/jobs/${jobId}/captions?format=ass`;
         document.getElementById('downloadSrtBtn').href = `/api/jobs/${jobId}/captions?format=srt`;
         document.getElementById('downloadAudioBtn').href = `/api/jobs/${jobId}/audio`;
 
-        // Wire synchronized 9:16 caption preview
         setupAudioCaptionSync(audioEl, captionData.words || [], captionData.chunks || [], captionData.beats || []);
       } catch (err) {
         console.warn('Could not load existing voice data:', err);
@@ -682,7 +1172,6 @@
       lastActiveBeatId = currentMediaAssets.length > 0 ? currentMediaAssets[0].beat_id : null;
       timeDisplay.textContent = '00:00.0';
 
-      // Initial state
       if (chunks.length > 0) {
         display.innerHTML = escapeHtml(chunks[0].text);
       }
@@ -692,15 +1181,13 @@
         const curMs = Math.floor(curSec * 1000);
         timeDisplay.textContent = formatTimeDisplay(curSec);
 
-        // Track active beat (preferring contiguous media asset bounds when loaded)
         const curBeat = (beats || []).find(b => curMs >= b.start_ms && curMs <= b.end_ms);
         const curMedia = (currentMediaAssets || []).find(a => curMs >= a.start_ms && curMs <= a.end_ms);
         const activeVisualBeatId = curMedia ? curMedia.beat_id : (curBeat ? curBeat.beat_id : null);
         if (activeVisualBeatId !== null && beatBadge) {
           beatBadge.textContent = `BEAT #${activeVisualBeatId}`;
-          beatBadge.className = 'px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 font-semibold border border-emerald-700/50';
+          beatBadge.className = 'px-2 py-0.5 rounded bg-pitch-elevated/90 text-volt font-bold border border-volt/40';
 
-          // Dynamically synchronize phone background visual with current beat!
           if (activeVisualBeatId !== lastActiveBeatId && curMedia) {
             setPreviewMediaBeat(activeVisualBeatId);
           } else {
@@ -708,9 +1195,7 @@
           }
         }
 
-        // Find active word
         const activeWord = words.find(w => curMs >= w.start_ms && curMs <= w.end_ms);
-        // Find active chunk strictly matching current beat/word
         let activeChunk = null;
         if (activeWord) {
           activeChunk = chunks.find(c => c.words.some(cw => cw.start_ms === activeWord.start_ms));
@@ -729,8 +1214,7 @@
           });
           display.innerHTML = renderedWords.join(' ');
         } else if (!curBeat && !activeWord && !audioEl.paused) {
-          // In pause between beats: clean transition indicator so no two beats overlap on screen
-          display.innerHTML = `<span class="text-slate-600 text-xs tracking-widest uppercase font-mono">&bull; &bull; &bull;</span>`;
+          display.innerHTML = `<span class="text-slate-500 text-xs tracking-widest uppercase font-mono">&bull; &bull; &bull;</span>`;
         } else if (audioEl.paused && curMs === 0 && chunks.length > 0) {
           display.innerHTML = `<span class="text-slate-300">${escapeHtml(chunks[0].text)}</span>`;
         }
@@ -741,29 +1225,29 @@
 
     async function generateVoiceAndCaptions() {
       if (!currentJobId) {
-        alert("No active job found.");
+        showToast('No active job found.', 'warning');
         return;
       }
-      if (
-        currentMediaAssets.length > 0 &&
-        !confirm("Regenerating voiceover changes beat timestamps. Existing beat visuals may need to be regenerated to stay synced. Continue?")
-      ) {
-        return;
+      if (currentMediaAssets.length > 0) {
+        const proceed = await openConfirmDialog(
+          'Regenerate Commentary Audio?',
+          'Changing voiceover alters beat timestamps. Existing beat visuals may need regeneration to stay aligned.',
+          'Regenerate Audio'
+        );
+        if (!proceed) return;
       }
+
       const btn = document.getElementById('generateVoiceBtn');
       const text = document.getElementById('generateVoiceText');
       const icon = document.getElementById('generateVoiceIcon');
       const voiceSelect = document.getElementById('voiceSelect');
 
-      if (voiceResetTimer) {
-        clearTimeout(voiceResetTimer);
-        voiceResetTimer = null;
-      }
+      if (voiceResetTimer) { clearTimeout(voiceResetTimer); voiceResetTimer = null; }
 
       btn.disabled = true;
-      icon.textContent = '🌀';
+      icon.textContent = '◌';
       icon.className = 'inline-block animate-spin';
-      text.textContent = 'Synthesizing Commentary Audio...';
+      text.textContent = 'Synthesizing Audio…';
 
       let succeeded = false;
       try {
@@ -780,17 +1264,18 @@
         icon.className = '';
         icon.textContent = '✓';
         succeeded = true;
+        showToast('Commentary audio & word captions synthesized.', 'success');
       } catch (err) {
-        alert('Voice generation failed: ' + err.message);
+        showToast('Voice generation failed: ' + err.message, 'error', 6500);
         icon.className = '';
-        icon.textContent = '⚡';
+        icon.textContent = '▶';
         text.textContent = 'Generate Voice & Captions';
       } finally {
         btn.disabled = false;
         if (succeeded) {
           voiceResetTimer = setTimeout(() => {
             icon.className = '';
-            icon.textContent = '⚡';
+            icon.textContent = '▶';
             text.textContent = 'Regenerate Voice & Captions';
           }, 2000);
         }
@@ -801,7 +1286,6 @@
       const mediaSection = document.getElementById('mediaSection');
       const container = document.getElementById('mediaStoryboardContainer');
       const list = document.getElementById('storyboardCardsList');
-
       mediaSection.classList.remove('hidden');
 
       try {
@@ -810,6 +1294,7 @@
           currentMediaAssets = [];
           container.classList.add('hidden');
           document.getElementById('generateMediaText').textContent = 'Ground & Generate Media';
+          document.getElementById('studioToExportBtn').classList.add('hidden');
           return;
         }
         const data = await res.json();
@@ -818,6 +1303,7 @@
         if (currentMediaAssets.length === 0) {
           container.classList.add('hidden');
           document.getElementById('generateMediaText').textContent = 'Ground & Generate Media';
+          document.getElementById('studioToExportBtn').classList.add('hidden');
           return;
         }
 
@@ -826,35 +1312,38 @@
         document.getElementById('mediaTotalDurationText').textContent = `${data.total_duration_seconds}s`;
         document.getElementById('mediaProvidersBadge').textContent = `Providers: ${(data.providers_used || []).join(', ')}`;
         document.getElementById('generateMediaText').textContent = 'Regenerate Media Assets';
+        document.getElementById('studioToExportBtn').classList.remove('hidden');
+        document.getElementById('exportEmptyNotice').classList.add('hidden');
+        document.getElementById('renderSection').classList.remove('hidden');
 
         list.innerHTML = '';
         const cacheBust = Date.now();
         currentMediaAssets.forEach(a => {
           const card = document.createElement('div');
-          card.className = 'bg-slate-950 border border-slate-800 hover:border-emerald-500/50 rounded-xl p-3 transition space-y-2 cursor-pointer group shadow-md';
+          card.className = 'bg-pitch-well border border-pitch-border hover:border-volt/60 rounded-xl p-2.5 transition space-y-2 cursor-pointer group shadow';
           card.addEventListener('click', () => setPreviewMediaBeat(a.beat_id));
 
           const isStat = a.media_type === 'stat_card';
           const typeBadge = isStat
             ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
-            : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
-          const typeLabel = isStat ? '📊 Stat Card' : `📸 Photo (${escapeHtml(a.source_provider)})`;
+            : 'bg-volt/20 text-volt border-volt/30';
+          const typeLabel = isStat ? 'Stat Card' : escapeHtml(a.source_provider);
 
           card.innerHTML = `
             <div class="flex items-center justify-between text-[11px] font-mono">
               <span class="font-bold text-slate-200">Beat #${a.beat_id}</span>
               <span class="text-slate-400">${a.duration_seconds}s</span>
             </div>
-            <div class="relative overflow-hidden rounded-lg border border-slate-800 group-hover:border-slate-700">
-              <img src="/api/jobs/${encodeURIComponent(jobId)}/media/${a.beat_id}/image?t=${cacheBust}" alt="Beat ${a.beat_id}" class="w-full h-40 object-cover group-hover:scale-105 transition duration-300" loading="lazy">
-              <div class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-[10px] font-mono border ${typeBadge} backdrop-blur bg-black/60">
+            <div class="relative overflow-hidden rounded-lg border border-pitch-border group-hover:border-pitch-hover">
+              <img src="/api/jobs/${encodeURIComponent(jobId)}/media/${a.beat_id}/image?t=${cacheBust}" alt="Beat ${a.beat_id}" class="w-full h-36 object-cover group-hover:scale-105 transition duration-300" loading="lazy">
+              <div class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-[10px] font-mono border ${typeBadge} backdrop-blur bg-black/70">
                 ${typeLabel}
               </div>
             </div>
-            <div class="text-[11px] text-slate-300 font-semibold line-clamp-1">${escapeHtml(a.headline)}</div>
+            <div class="text-[11px] text-slate-200 font-semibold line-clamp-1">${escapeHtml(a.headline)}</div>
             <div class="text-[10px] text-slate-400 line-clamp-2 italic">${escapeHtml(a.caption_text)}</div>
-            <button type="button" class="replace-visual-btn w-full mt-2 py-1 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-[11px] font-mono border border-slate-700/80 hover:border-emerald-500/50 flex items-center justify-center gap-1.5 transition">
-              <span>🔄</span> Replace Visual
+            <button type="button" class="replace-visual-btn w-full py-1.5 px-2 rounded-lg bg-pitch-card hover:bg-pitch-elevated text-slate-200 text-[11px] font-mono border border-pitch-border hover:border-indigoStudio transition">
+              Replace Visual
             </button>
           `;
           card.querySelector('.replace-visual-btn').addEventListener('click', (e) => {
@@ -864,10 +1353,8 @@
           list.appendChild(card);
         });
 
-        // Set initial phone background to Beat 1 image
         if (currentMediaAssets.length > 0) {
           setPreviewMediaBeat(currentMediaAssets[0].beat_id);
-          document.getElementById('renderSection').classList.remove('hidden');
         }
       } catch (err) {
         console.warn('Could not load media assets:', err);
@@ -876,22 +1363,19 @@
 
     async function generateMediaAssets() {
       if (!currentJobId) {
-        alert("No active job found.");
+        showToast('No active job found.', 'warning');
         return;
       }
       const btn = document.getElementById('generateMediaBtn');
       const text = document.getElementById('generateMediaText');
       const icon = document.getElementById('generateMediaIcon');
 
-      if (mediaResetTimer) {
-        clearTimeout(mediaResetTimer);
-        mediaResetTimer = null;
-      }
+      if (mediaResetTimer) { clearTimeout(mediaResetTimer); mediaResetTimer = null; }
 
       btn.disabled = true;
-      icon.textContent = '🌀';
+      icon.textContent = '◌';
       icon.className = 'inline-block animate-spin';
-      text.textContent = 'Grounding & Generating Visuals...';
+      text.textContent = 'Grounding Visuals…';
 
       let succeeded = false;
       try {
@@ -902,21 +1386,23 @@
         document.getElementById('checkpointStatusBadge').textContent = 'STATUS: MEDIA_READY';
         await loadMediaAssets(currentJobId);
         await loadRenderStatus(currentJobId);
-        text.textContent = 'Media Grounded ✓';
+        await refreshJobHistory(currentJobId);
+        text.textContent = 'Media Ready ✓';
         icon.className = '';
         icon.textContent = '✓';
         succeeded = true;
+        showToast('Grounded 9:16 visuals prepared for all beats.', 'success');
       } catch (err) {
-        alert('Media generation failed: ' + err.message);
+        showToast('Media generation failed: ' + err.message, 'error', 6500);
         icon.className = '';
-        icon.textContent = '⚡';
+        icon.textContent = '✦';
         text.textContent = currentMediaAssets.length > 0 ? 'Regenerate Media Assets' : 'Ground & Generate Media';
       } finally {
         btn.disabled = false;
         if (succeeded) {
           mediaResetTimer = setTimeout(() => {
             icon.className = '';
-            icon.textContent = '⚡';
+            icon.textContent = '✦';
             text.textContent = 'Regenerate Media Assets';
           }, 2000);
         }
@@ -926,6 +1412,10 @@
     async function loadRenderStatus(jobId) {
       const renderSection = document.getElementById('renderSection');
       const previewContainer = document.getElementById('renderPreviewContainer');
+      if (currentMediaAssets.length > 0) {
+        document.getElementById('exportEmptyNotice').classList.add('hidden');
+        renderSection.classList.remove('hidden');
+      }
       try {
         const res = await fetch(`/api/jobs/${jobId}/render`);
         if (!res.ok) {
@@ -933,6 +1423,7 @@
           return;
         }
         const data = await res.json();
+        document.getElementById('exportEmptyNotice').classList.add('hidden');
         renderSection.classList.remove('hidden');
         previewContainer.classList.remove('hidden');
 
@@ -941,7 +1432,7 @@
         const mb = ((data.file_size_bytes || 0) / (1024 * 1024)).toFixed(2);
         document.getElementById('videoSizeText').textContent = `${mb} MB`;
         document.getElementById('videoSubtitlesBadge').textContent = data.subtitles_burned ? 'ASS BURNED' : 'NO BURN-IN';
-        document.getElementById('renderVideoText').textContent = 'Re-render Final MP4';
+        document.getElementById('renderVideoText').textContent = 'Re-render MP4';
 
         const videoUrl = `/api/jobs/${jobId}/video?t=${Date.now()}`;
         const videoEl = document.getElementById('renderedVideoPlayer');
@@ -953,11 +1444,11 @@
         if (data.is_approved) {
           approveBtn.disabled = true;
           approveBtn.textContent = 'Video Approved ✓';
-          approveBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-bold bg-slate-800 text-slate-400 border border-slate-700 cursor-default';
+          approveBtn.className = 'flex-1 px-4 py-2.5 rounded-xl text-xs font-bold bg-pitch-well text-emerald-300 border border-emerald-500/40 cursor-default';
         } else {
           approveBtn.disabled = false;
           approveBtn.textContent = 'Checkpoint 3: Approve Video →';
-          approveBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow-lg cursor-pointer';
+          approveBtn.className = 'flex-1 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow cursor-pointer';
         }
       } catch (err) {
         console.warn('Could not load render status:', err);
@@ -966,22 +1457,19 @@
 
     async function renderVideo() {
       if (!currentJobId) {
-        alert("No active job found.");
+        showToast('No active job found.', 'warning');
         return;
       }
       const btn = document.getElementById('renderVideoBtn');
       const icon = document.getElementById('renderVideoIcon');
       const text = document.getElementById('renderVideoText');
 
-      if (renderResetTimer) {
-        clearTimeout(renderResetTimer);
-        renderResetTimer = null;
-      }
+      if (renderResetTimer) { clearTimeout(renderResetTimer); renderResetTimer = null; }
 
       btn.disabled = true;
-      icon.textContent = '🌀';
+      icon.textContent = '◌';
       icon.className = 'inline-block animate-spin';
-      text.textContent = 'Rendering 1080x1920 MP4...';
+      text.textContent = 'Rendering MP4…';
 
       let succeeded = false;
       try {
@@ -1000,23 +1488,23 @@
         document.getElementById('checkpointStatusBadge').textContent = 'STATUS: RENDERED';
         await loadRenderStatus(currentJobId);
         await refreshJobHistory(currentJobId);
-        text.textContent = 'Render Complete ✓';
+        text.textContent = 'Rendered ✓';
         icon.className = '';
         icon.textContent = '✓';
         succeeded = true;
-        document.getElementById('renderPreviewContainer').scrollIntoView({ behavior: 'smooth' });
+        showToast('9:16 vertical MP4 rendered cleanly.', 'success');
       } catch (err) {
-        alert('Video rendering failed: ' + err.message);
+        showToast('Video rendering failed: ' + err.message, 'error', 6500);
         icon.className = '';
-        icon.textContent = '⚡';
+        icon.textContent = '▶';
         text.textContent = 'Render Final MP4';
       } finally {
         btn.disabled = false;
         if (succeeded) {
           renderResetTimer = setTimeout(() => {
             icon.className = '';
-            icon.textContent = '⚡';
-            text.textContent = 'Re-render Final MP4';
+            icon.textContent = '▶';
+            text.textContent = 'Re-render MP4';
           }, 2000);
         }
       }
@@ -1024,7 +1512,12 @@
 
     async function approveVideo() {
       if (!currentJobId) return;
-      if (!confirm("Approve this rendered 9:16 video for final publishing (Checkpoint 3)?")) return;
+      const ok = await openConfirmDialog(
+        'Checkpoint 3: Approve Final Video',
+        'Confirm the rendered 9:16 video looks crisp and synced to unlock Milestone 10 export.',
+        'Approve Video'
+      );
+      if (!ok) return;
 
       try {
         const res = await fetch(`/api/jobs/${currentJobId}/approve-video`, { method: 'POST' });
@@ -1036,9 +1529,35 @@
         document.getElementById('selectedTopicTitle').textContent = 'Final MP4 rendered, captioned, and approved for publishing.';
         await loadPublishPanel(currentJobId);
         await refreshJobHistory(currentJobId);
+        showToast('Video approved! Ready to save to published/.', 'success');
       } catch (err) {
-        alert('Video approval failed: ' + err.message);
+        showToast('Video approval failed: ' + err.message, 'error', 6500);
       }
+    }
+
+    function updateTitleCounter() {
+      const inp = document.getElementById('publishTitle');
+      const count = document.getElementById('titleCharCount');
+      if (inp && count) count.textContent = String((inp.value || '').length);
+    }
+
+    function renderTagChipsFromInputs() {
+      const container = document.getElementById('publishTagsChips');
+      const input = document.getElementById('publishTags');
+      if (!container || !input) return;
+      const tags = (input.value || '').split(',').map(t => t.trim()).filter(Boolean);
+      container.innerHTML = '';
+      tags.forEach((tag, idx) => {
+        const chip = document.createElement('span');
+        chip.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pitch-elevated border border-pitch-border text-[11px] font-mono text-slate-200';
+        chip.innerHTML = `<span>${escapeHtml(tag)}</span><button type="button" aria-label="Remove tag" class="text-slate-400 hover:text-rose-300 leading-none">&times;</button>`;
+        chip.querySelector('button').addEventListener('click', () => {
+          const next = tags.filter((_, i) => i !== idx);
+          input.value = next.join(', ');
+          renderTagChipsFromInputs();
+        });
+        container.appendChild(chip);
+      });
     }
 
     async function loadConflicts(jobId) {
@@ -1046,31 +1565,23 @@
       const list = document.getElementById('conflictsList');
       try {
         const res = await fetch(`/api/jobs/${jobId}/conflicts`);
-        if (!res.ok) {
-          panel.classList.add('hidden');
-          return;
-        }
+        if (!res.ok) { panel.classList.add('hidden'); return; }
         const conflicts = await res.json();
-        if (!conflicts || conflicts.length === 0) {
-          panel.classList.add('hidden');
-          return;
-        }
+        if (!conflicts || conflicts.length === 0) { panel.classList.add('hidden'); return; }
 
         panel.classList.remove('hidden');
         list.innerHTML = '';
         conflicts.forEach(c => {
           const item = document.createElement('div');
-          item.className = 'p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2 text-xs';
-          const header = `
+          item.className = 'p-3 rounded-xl bg-pitch-well border border-pitch-border space-y-2 text-xs';
+          item.innerHTML = `
             <div class="flex items-center justify-between">
-              <span class="font-semibold text-amber-200">${escapeHtml(c.entity_or_topic)}</span>
+              <span class="font-bold text-amber-200">${escapeHtml(c.entity_or_topic)}</span>
               <span class="px-2 py-0.5 rounded font-mono text-[10px] ${c.resolved ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/40' : 'bg-amber-950 text-amber-300 border border-amber-700/40'}">
                 ${c.resolved ? `RESOLVED (${escapeHtml(c.chosen_fact_id)})` : 'UNRESOLVED'}
               </span>
             </div>
           `;
-          item.innerHTML = header;
-
           const choices = document.createElement('div');
           choices.className = 'flex flex-wrap gap-2';
           (c.fact_ids || []).forEach((fid, idx) => {
@@ -1080,8 +1591,8 @@
             btn.type = 'button';
             const isSelected = c.resolved && c.chosen_fact_id === fid;
             btn.className = isSelected
-              ? 'px-2.5 py-1 rounded bg-emerald-500 text-slate-950 font-bold text-[11px]'
-              : 'px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-[11px]';
+              ? 'px-2.5 py-1 rounded-lg bg-volt text-slate-950 font-bold text-[11px]'
+              : 'px-2.5 py-1 rounded-lg bg-pitch-card hover:bg-pitch-elevated text-slate-200 border border-pitch-border text-[11px]';
             btn.textContent = `${val}${src ? ` (${src})` : ''}`;
             btn.addEventListener('click', () => resolveConflict(c.conflict_id, fid));
             choices.appendChild(btn);
@@ -1104,8 +1615,9 @@
         });
         if (!res.ok) throw new Error(await readErrorMessage(res));
         await loadConflicts(currentJobId);
+        showToast('Factual conflict resolved.', 'success');
       } catch (err) {
-        alert('Failed to resolve conflict: ' + err.message);
+        showToast('Failed to resolve conflict: ' + err.message, 'error');
       }
     }
 
@@ -1128,6 +1640,7 @@
       if (!jobId) return;
       const section = document.getElementById('publishSection');
       const resultContainer = document.getElementById('publishResultContainer');
+      document.getElementById('exportEmptyNotice').classList.add('hidden');
       section.classList.remove('hidden');
 
       try {
@@ -1136,16 +1649,18 @@
         if (metaRes.ok) {
           const meta = await metaRes.json();
           document.getElementById('publishTitle').value = meta.title || '';
+          updateTitleCounter();
           document.getElementById('publishDescription').value = meta.description || '';
           document.getElementById('publishTags').value = (meta.tags || []).join(', ');
+          renderTagChipsFromInputs();
           document.getElementById('publishHashtags').value = (meta.hashtags || []).join(' ');
           document.getElementById('publishAuditSummary').textContent = meta.audit_summary || '';
+          if (forceRefresh) showToast('Metadata regenerated from grounded beats & facts.', 'info');
         }
 
         const pubRes = await fetch(`/api/jobs/${jobId}/publish`);
         if (pubRes.ok) {
-          const pubData = await pubRes.json();
-          renderPublishSuccess(pubData);
+          renderPublishSuccess(await pubRes.json());
         } else {
           resultContainer.classList.add('hidden');
         }
@@ -1167,7 +1682,7 @@
 
     async function publishReleaseBundle() {
       if (!currentJobId) {
-        alert("No active job found.");
+        showToast('No active job found.', 'warning');
         return;
       }
       const btn = document.getElementById('publishBtn');
@@ -1175,22 +1690,15 @@
       const text = document.getElementById('publishText');
 
       btn.disabled = true;
-      icon.textContent = '🌀';
+      icon.textContent = '◌';
       icon.className = 'inline-block animate-spin';
-      text.textContent = 'Saving MP4 to published/…';
+      text.textContent = 'Saving to published/…';
 
       try {
-        const rawTags = document.getElementById('publishTags').value || '';
-        const tags = rawTags
-          .split(',')
-          .map(t => t.trim())
-          .filter(Boolean);
-
-        const hashesRaw = document.getElementById('publishHashtags').value || '';
-        const hashtags = hashesRaw
-          .split(/[\s,]+/)
-          .map(t => t.trim())
-          .filter(Boolean);
+        const tags = (document.getElementById('publishTags').value || '')
+          .split(',').map(t => t.trim()).filter(Boolean);
+        const hashtags = (document.getElementById('publishHashtags').value || '')
+          .split(/[\s,]+/).map(t => t.trim()).filter(Boolean);
 
         const payload = {
           title: document.getElementById('publishTitle').value.trim() || null,
@@ -1211,14 +1719,15 @@
         updateJobBadge(currentJobId, 'PUBLISHED');
         document.getElementById('checkpointStatusBadge').textContent = 'STATUS: PUBLISHED';
         document.getElementById('checkpointTitle').textContent = 'Pipeline Completed: Saved to published/!';
-        document.getElementById('selectedTopicTitle').textContent = `MP4 saved at ${pubData.mp4_path} with grounded title, description & tags.`;
+        document.getElementById('selectedTopicTitle').textContent = `MP4 saved at ${pubData.mp4_path}`;
         icon.className = '';
         icon.textContent = '✓';
         await refreshJobHistory(currentJobId);
+        showToast(`Saved ${pubData.mp4_filename} to published/.`, 'success');
       } catch (err) {
-        alert('Publish failed: ' + err.message);
+        showToast('Publish failed: ' + err.message, 'error', 6500);
         icon.className = '';
-        icon.textContent = '🚀';
+        icon.textContent = '✓';
         text.textContent = 'Save MP4 to published/';
       } finally {
         btn.disabled = false;
@@ -1227,27 +1736,56 @@
 
     async function refreshJobHistory(selectedJobId = null) {
       const sel = document.getElementById('jobHistorySelect');
-      if (!sel) return null;
+      const queue = document.getElementById('recentJobsQueue');
       try {
         const res = await fetch('/api/jobs?limit=15');
         if (!res.ok) return null;
         const jobs = await res.json();
         if (!jobs || jobs.length === 0) {
-          sel.classList.add('hidden');
+          if (sel) sel.classList.add('hidden');
+          if (queue) queue.innerHTML = '<p class="text-xs text-slate-500 py-4 text-center">No jobs run yet.</p>';
           return null;
         }
-        sel.innerHTML = '';
-        jobs.forEach(j => {
-          const opt = document.createElement('option');
-          opt.value = j.job_id;
-          opt.textContent = `${j.job_id.slice(0, 8)} • ${String(j.sport).toUpperCase()} • ${j.status}`;
-          sel.appendChild(opt);
-        });
-        const targetId = selectedJobId || currentJobId || jobs[0].job_id;
-        if (Array.from(sel.options).some(o => o.value === targetId)) {
-          sel.value = targetId;
+
+        if (sel) {
+          sel.innerHTML = '';
+          jobs.forEach(j => {
+            const opt = document.createElement('option');
+            opt.value = j.job_id;
+            opt.textContent = `${j.job_id.slice(0, 8)} • ${String(j.sport).toUpperCase()} • ${j.status}`;
+            sel.appendChild(opt);
+          });
+          const targetId = selectedJobId || currentJobId || jobs[0].job_id;
+          if (Array.from(sel.options).some(o => o.value === targetId)) {
+            sel.value = targetId;
+          }
+          sel.classList.remove('hidden');
         }
-        sel.classList.remove('hidden');
+
+        if (queue) {
+          queue.innerHTML = '';
+          jobs.forEach(j => {
+            const active = j.job_id === (selectedJobId || currentJobId);
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = active
+              ? 'w-full text-left p-3 rounded-xl bg-pitch-elevated border border-volt/50 transition space-y-1'
+              : 'w-full text-left p-3 rounded-xl bg-pitch-well hover:bg-pitch-elevated border border-pitch-border transition space-y-1';
+            const statusColor = j.status === 'PUBLISHED'
+              ? 'text-emerald-300 bg-emerald-950/60 border-emerald-700/40'
+              : (j.status === 'FAILED' ? 'text-rose-300 bg-rose-950/60 border-rose-700/40' : 'text-indigoStudio bg-pitch-card border-pitch-border');
+            row.innerHTML = `
+              <div class="flex items-center justify-between text-[11px] font-mono">
+                <span class="font-bold text-slate-200">${escapeHtml(j.job_id.slice(0, 8))} &bull; ${escapeHtml(String(j.sport).toUpperCase())}</span>
+                <span class="px-1.5 py-0.5 rounded border text-[10px] ${statusColor}">${escapeHtml(j.status)}</span>
+              </div>
+              <div class="text-[10px] text-slate-400 font-mono truncate">${escapeHtml((j.updated_at || j.created_at || '').slice(0, 19).replace('T', ' '))}</div>
+            `;
+            row.addEventListener('click', () => loadJobById(j.job_id));
+            queue.appendChild(row);
+          });
+        }
+
         return jobs[0];
       } catch (err) {
         console.warn('Could not refresh job history:', err);
@@ -1259,16 +1797,14 @@
       if (!currentJobId) return;
       const nextBtn = document.getElementById('nextStageBtn');
       nextBtn.disabled = true;
-      nextBtn.textContent = skipSourcesAndFacts ? 'Drafting & Running Verifier Judge...' : 'Fetching Sources & Extracting Facts...';
+      nextBtn.textContent = skipSourcesAndFacts ? 'Drafting & Verifying Script…' : 'Fetching Sources…';
 
       try {
         if (!skipSourcesAndFacts) {
-          // 1. Fetch sources
           const srcRes = await fetch(`/api/jobs/${currentJobId}/fetch-sources`, { method: 'POST' });
           if (!srcRes.ok) throw new Error(await readErrorMessage(srcRes));
 
-          // 2. Extract facts
-          nextBtn.textContent = 'Verifying Evidence & Grounding...';
+          nextBtn.textContent = 'Verifying Evidence & Facts…';
           const factsRes = await fetch(`/api/jobs/${currentJobId}/extract-facts`, { method: 'POST' });
           if (!factsRes.ok) throw new Error(await readErrorMessage(factsRes));
           const ledger = await factsRes.json();
@@ -1277,8 +1813,7 @@
           factsList.forEach(f => { currentFactsById[f.fact_id] = f; });
         }
 
-        // 3. Draft & verify script
-        nextBtn.textContent = 'Drafting & Running Verifier Judge...';
+        nextBtn.textContent = 'Drafting & Running Verifier…';
         const scrRes = await fetch(`/api/jobs/${currentJobId}/draft-script`, { method: 'POST' });
         if (!scrRes.ok) throw new Error(await readErrorMessage(scrRes));
         currentScript = await scrRes.json();
@@ -1286,12 +1821,14 @@
         updateJobBadge(currentJobId, 'SCRIPT_DRAFTED');
         document.getElementById('checkpointStatusBadge').textContent = 'STATUS: SCRIPT_DRAFTED';
         document.getElementById('checkpointTitle').textContent = 'Script Generated & Verified';
-        document.getElementById('selectedTopicTitle').textContent = 'Review each sentence and cited evidence quotes below.';
+        document.getElementById('selectedTopicTitle').textContent = 'Inspect beats & cited facts on the Script Studio page.';
         nextBtn.classList.add('hidden');
 
         renderScriptReview(currentScript);
         await loadConflicts(currentJobId);
         await refreshJobHistory(currentJobId);
+        navigateTo('script');
+        showToast('Script drafted and independently verified.', 'success');
       } catch (err) {
         try {
           const jRes = await fetch(`/api/jobs/${currentJobId}`);
@@ -1301,17 +1838,53 @@
             document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${jData.status}`;
           }
         } catch (_) {}
-        alert('Script pipeline error: ' + err.message);
-        nextBtn.textContent = skipSourcesAndFacts ? 'Draft & Verify Script →' : 'Draft & Verify Script →';
+        showToast('Script pipeline error: ' + err.message, 'error', 7000);
+        nextBtn.textContent = 'Draft & Verify Script →';
       } finally {
         nextBtn.disabled = false;
       }
+    }
+
+    function inspectBeatProvenance(beat) {
+      selectedBeatForInspector = beat ? beat.beat_id : null;
+      const label = document.getElementById('inspectorBeatLabel');
+      const body = document.getElementById('provenanceInspectorBody');
+      if (!beat) return;
+      if (label) label.textContent = `Beat #${beat.beat_id} (${beat.beat_type})`;
+
+      const fids = beat.cited_fact_ids || [];
+      if (fids.length === 0) {
+        body.innerHTML = `
+          <div class="p-3 rounded-xl bg-pitch-well border border-pitch-border text-xs text-slate-400">
+            This rhetorical ${escapeHtml(beat.beat_type)} beat cites 0 ledger facts (transition/framing line).
+          </div>
+        `;
+        return;
+      }
+
+      body.innerHTML = fids.map(fid => {
+        const f = currentFactsById[fid];
+        if (!f) {
+          return `<div class="p-3 rounded-xl bg-pitch-well border border-pitch-border text-xs font-mono text-slate-400">Fact ID: ${escapeHtml(fid)}</div>`;
+        }
+        return `
+          <div class="p-3 rounded-xl bg-pitch-well border border-pitch-border text-xs space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] font-mono">
+              <span class="font-bold text-volt">${escapeHtml(f.fact_id)} (${escapeHtml(f.fact_type)})</span>
+              <span class="px-1.5 py-0.5 rounded bg-indigoStudio/15 text-indigoStudio">${escapeHtml(f.source_tier)}</span>
+            </div>
+            <div class="text-slate-100 font-semibold">${escapeHtml(f.claim)}</div>
+            <div class="text-slate-400 italic font-mono text-[11px] border-l-2 border-indigoStudio/40 pl-2">"${escapeHtml(f.evidence_quote)}"</div>
+          </div>
+        `;
+      }).join('');
     }
 
     function renderScriptReview(script) {
       const section = document.getElementById('scriptReviewSection');
       const list = document.getElementById('scriptBeatsList');
       const approveBtn = document.getElementById('approveScriptBtn');
+      document.getElementById('scriptEmptyNotice').classList.add('hidden');
 
       document.getElementById('scriptDuration').textContent = `${script.estimated_duration_seconds}s`;
       document.getElementById('scriptWords').textContent = script.total_words;
@@ -1319,112 +1892,141 @@
       list.innerHTML = '';
 
       let issuesCount = 0;
+      const beats = script.beats || [];
 
-      (script.beats || []).forEach((b) => {
+      beats.forEach((b) => {
         const beatCard = document.createElement('div');
         const isSupported = b.verifier_verdict === 'SUPPORTED' || b.human_override;
         const hasLintErrors = (b.lint_errors && b.lint_errors.length > 0) && !b.human_override;
-
         if (!isSupported || hasLintErrors) issuesCount += 1;
 
-        let borderColor = 'border-emerald-500/40 bg-emerald-950/10';
-        let verdictBadge = 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+        let borderColor = 'border-pitch-border bg-pitch-card hover:border-volt/50';
+        let verdictBadge = 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
         if (!isSupported) {
           borderColor = 'border-rose-500/50 bg-rose-950/20';
-          verdictBadge = 'bg-rose-500/20 text-rose-400 border border-rose-500/30';
+          verdictBadge = 'bg-rose-500/20 text-rose-300 border border-rose-500/30';
         } else if (hasLintErrors) {
           borderColor = 'border-amber-500/50 bg-amber-950/20';
-          verdictBadge = 'bg-amber-500/20 text-amber-400 border border-amber-500/30';
+          verdictBadge = 'bg-amber-500/20 text-amber-300 border border-amber-500/30';
         }
 
-        const evidenceCards = (b.cited_fact_ids || []).map(fid => {
-          const f = currentFactsById[fid];
-          if (!f) return `<span class="text-xs text-slate-500 font-mono">[${escapeHtml(fid)}]</span>`;
-          return `
-            <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-1">
-              <div class="flex items-center justify-between text-[11px] text-slate-400 font-mono">
-                <span>Fact: <strong class="text-slate-200">${escapeHtml(f.fact_id)}</strong> (${escapeHtml(f.fact_type)})</span>
-                <span class="px-1.5 py-0.5 rounded bg-blue-950 text-blue-300">${escapeHtml(f.source_tier)}</span>
-              </div>
-              <div class="text-slate-200 font-medium">"${escapeHtml(f.claim)}"</div>
-              <div class="text-slate-400 italic font-mono text-[11px]">Quote: "${escapeHtml(f.evidence_quote)}"</div>
-            </div>
-          `;
-        }).join('');
+        const citChips = (b.cited_fact_ids || []).map(fid =>
+          `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-pitch-well text-indigoStudio border border-pitch-border">${escapeHtml(fid)}</span>`
+        ).join(' ');
 
-        beatCard.className = `p-4 rounded-xl border ${borderColor} transition space-y-3`;
+        beatCard.className = `p-4 rounded-2xl border ${borderColor} transition space-y-2.5 cursor-pointer`;
         beatCard.innerHTML = `
-          <div class="flex items-start justify-between gap-4">
-            <div class="flex-1 space-y-1">
-              <div class="flex items-center space-x-2">
-                <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Beat #${b.beat_id}</span>
-                <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 uppercase font-mono">${escapeHtml(b.beat_type)}</span>
-                <span class="text-xs px-2 py-0.5 rounded font-mono ${verdictBadge}">${escapeHtml(b.verifier_verdict)}</span>
-                ${b.human_override ? '<span class="text-xs px-2 py-0.5 rounded bg-purple-950 text-purple-300 font-mono border border-purple-700/40">OVERRIDDEN</span>' : ''}
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex-1 space-y-1.5">
+              <div class="flex items-center flex-wrap gap-1.5">
+                <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-pitch-elevated text-slate-200">Beat #${b.beat_id}</span>
+                <span class="text-[11px] px-2 py-0.5 rounded-md bg-pitch-well text-slate-400 uppercase font-mono">${escapeHtml(b.beat_type)}</span>
+                <span class="text-[11px] px-2 py-0.5 rounded-md font-mono ${verdictBadge}">${escapeHtml(b.verifier_verdict)}</span>
+                ${b.human_override ? '<span class="text-[11px] px-2 py-0.5 rounded-md bg-indigoStudio/20 text-indigoStudio font-mono border border-indigoStudio/40">OVERRIDDEN</span>' : ''}
+                <span class="text-[11px] font-mono text-slate-500 ml-1">${b.word_count || 0}w</span>
               </div>
-              <p class="text-base text-slate-100 font-semibold pt-1">"${escapeHtml(b.spoken_text)}"</p>
-              ${b.verifier_reason ? `<p class="text-xs text-slate-400"><strong>Verifier reason:</strong> ${escapeHtml(b.verifier_reason)}</p>` : ''}
-              ${hasLintErrors ? `<div class="p-2 bg-rose-950/60 border border-rose-800 text-rose-300 text-xs rounded font-mono">⚠️ Lint Error: ${escapeHtml(b.lint_errors.join('; '))}</div>` : ''}
+              <p class="text-sm sm:text-base text-slate-100 font-semibold leading-snug">"${escapeHtml(b.spoken_text)}"</p>
+              ${b.verifier_reason ? `<p class="text-xs text-slate-400">Verifier: ${escapeHtml(b.verifier_reason)}</p>` : ''}
+              ${hasLintErrors ? `<div class="p-2 bg-rose-950/60 border border-rose-800 text-rose-300 text-xs rounded-lg font-mono">Lint: ${escapeHtml(b.lint_errors.join('; '))}</div>` : ''}
+              ${citChips ? `<div class="flex flex-wrap gap-1 pt-0.5">${citChips}</div>` : ''}
             </div>
-            <div>
-              <button type="button" class="override-beat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
-                Override / Edit
-              </button>
-            </div>
+            <button type="button" class="override-beat-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-pitch-elevated hover:bg-pitch-hover text-slate-200 border border-pitch-border transition shrink-0">
+              Edit / Override
+            </button>
           </div>
-
-          <!-- Evidence Provenance -->
-          ${evidenceCards ? `<div class="mt-3 pt-3 border-t border-slate-800 space-y-2"><div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Cited Evidence Provenance:</div><div class="grid grid-cols-1 md:grid-cols-2 gap-2">${evidenceCards}</div></div>` : ''}
         `;
-        beatCard.querySelector('.override-beat-btn').addEventListener('click', () => overrideBeatPrompt(b.beat_id));
+        beatCard.addEventListener('click', () => inspectBeatProvenance(b));
+        beatCard.querySelector('.override-beat-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          overrideBeatPrompt(b.beat_id);
+        });
         list.appendChild(beatCard);
       });
 
-      // The approve script button is available at all times regardless of individual line states
+      // Populate inspector with selected or first factual beat
+      const initialBeat = beats.find(b => b.beat_id === selectedBeatForInspector)
+        || beats.find(b => (b.cited_fact_ids || []).length > 0)
+        || beats[0];
+      if (initialBeat) inspectBeatProvenance(initialBeat);
+
+      // Update override audit log
+      const logs = script.override_logs || [];
+      document.getElementById('overrideAuditCount').textContent = `${logs.length} ${logs.length === 1 ? 'entry' : 'entries'}`;
+      const logList = document.getElementById('overrideAuditList');
+      if (logs.length === 0) {
+        logList.innerHTML = '<span class="text-slate-500">No manual overrides recorded.</span>';
+      } else {
+        logList.innerHTML = logs.map(l =>
+          `<div class="p-2 rounded-lg bg-pitch-well border border-pitch-border">Beat #${escapeHtml(l.beat_id)} [${escapeHtml(l.action)}]: ${escapeHtml(l.reason)}</div>`
+        ).join('');
+      }
+
+      const nextStudioBtn = document.getElementById('scriptToStudioBtn');
       if (script.is_approved) {
         approveBtn.disabled = true;
         approveBtn.textContent = 'Approved ✓';
-        approveBtn.className = 'px-5 py-2 rounded-xl text-sm font-bold bg-slate-800 text-slate-400 border border-slate-700 cursor-default';
-        approveBtn.title = 'Script is already approved';
-      } else if (issuesCount > 0) {
-        approveBtn.disabled = false;
-        approveBtn.textContent = `Approve Script (${issuesCount} flagged) →`;
-        approveBtn.className = 'px-5 py-2 rounded-xl text-sm font-bold bg-amber-400 text-slate-950 hover:bg-amber-300 active:scale-95 transition shadow-lg cursor-pointer';
-        approveBtn.title = `${issuesCount} beat(s) flagged — clicking Approve will record an explicit human force-approval override`;
+        approveBtn.className = 'px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-pitch-elevated text-emerald-300 border border-emerald-500/40 cursor-default';
+        if (nextStudioBtn) nextStudioBtn.classList.remove('hidden');
       } else {
         approveBtn.disabled = false;
-        approveBtn.textContent = 'Approve Script →';
-        approveBtn.className = 'px-5 py-2 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow-lg cursor-pointer';
-        approveBtn.title = 'Approve script for voice generation and video rendering (Checkpoint 2)';
+        approveBtn.textContent = issuesCount > 0 ? `Force Approve (${issuesCount} flagged) →` : 'Approve Script →';
+        approveBtn.className = issuesCount > 0
+          ? 'px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-amber-400 text-slate-950 hover:bg-amber-300 active:scale-95 transition shadow-lg cursor-pointer'
+          : 'px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-volt text-slate-950 hover:bg-volt-light active:scale-95 transition shadow-lg shadow-volt/15 cursor-pointer';
+        if (nextStudioBtn) nextStudioBtn.classList.add('hidden');
       }
+    }
+
+    function updateOverrideWordCount() {
+      const txt = document.getElementById('overrideTextInput').value || '';
+      const words = txt.trim() ? txt.trim().split(/\s+/).length : 0;
+      const dur = (words / 2.5).toFixed(1);
+      document.getElementById('overrideWordEstimate').textContent = `${words} words (~${dur}s)`;
+    }
+
+    function closeOverrideDialog() {
+      const d = document.getElementById('overrideDialog');
+      if (d && d.open) d.close();
+      overrideTargetBeatId = null;
     }
 
     async function overrideBeatPrompt(beatId) {
       const beat = (currentScript.beats || []).find(b => b.beat_id === beatId);
       if (!beat) return;
+      overrideTargetBeatId = beatId;
+      const d = document.getElementById('overrideDialog');
+      if (!d || typeof d.showModal !== 'function') return;
+      document.getElementById('overrideBeatIdLabel').textContent = beatId;
+      document.getElementById('overrideTextInput').value = beat.spoken_text;
+      document.getElementById('overrideReasonInput').value = beat.human_override_reason || 'Verified manually against source text';
+      updateOverrideWordCount();
+      d.showModal();
+    }
 
-      const newText = prompt(`Edit spoken sentence for Beat #${beatId}:`, beat.spoken_text);
-      if (newText === null) return;
-      const trimmedText = newText.trim();
+    async function submitBeatOverride() {
+      if (overrideTargetBeatId === null || !currentJobId) return;
+      const beat = (currentScript.beats || []).find(b => b.beat_id === overrideTargetBeatId);
+      if (!beat) return;
+
+      const trimmedText = (document.getElementById('overrideTextInput').value || '').trim();
+      const trimmedReason = (document.getElementById('overrideReasonInput').value || '').trim();
       if (!trimmedText) {
-        alert("Sentence text cannot be empty.");
+        showToast('Spoken sentence cannot be empty.', 'warning');
         return;
       }
-
-      const reason = prompt("Enter required reason for overriding automated verification (min 3 chars):", "Verified manually against source text");
-      if (reason === null) return;
-      const trimmedReason = reason.trim();
       if (trimmedReason.length < 3) {
-        alert("Override reason must be at least 3 characters.");
+        showToast('Override reason must be at least 3 characters.', 'warning');
         return;
       }
 
+      const btn = document.getElementById('overrideSaveBtn');
+      btn.disabled = true;
       try {
         const res = await fetch(`/api/jobs/${currentJobId}/override-beat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            beat_id: beatId,
+            beat_id: overrideTargetBeatId,
             action: trimmedText !== beat.spoken_text.trim() ? 'edit' : 'approve',
             edited_text: trimmedText,
             override_reason: trimmedReason
@@ -1432,65 +2034,78 @@
         });
         if (!res.ok) throw new Error(await readErrorMessage(res));
         currentScript = await res.json();
+        closeOverrideDialog();
         renderScriptReview(currentScript);
         await loadConflicts(currentJobId);
         await refreshJobHistory(currentJobId);
+        showToast(`Saved beat #${beat.beat_id} override.`, 'success');
       } catch (err) {
-        alert('Override failed: ' + err.message);
+        showToast('Override failed: ' + err.message, 'error', 6500);
+      } finally {
+        btn.disabled = false;
       }
     }
 
     async function approveScript() {
       if (!currentJobId) return;
-      if (!confirm("Approve this script for voice generation and video rendering (Checkpoint 2)?")) return;
+      const ok = await openConfirmDialog(
+        'Checkpoint 2: Approve Script',
+        'Lock this script and move to Voice Synthesis & Visual Grounding?',
+        'Approve Script'
+      );
+      if (!ok) return;
 
       try {
         const res = await fetch(`/api/jobs/${currentJobId}/approve-script?force=true`, { method: 'POST' });
         if (!res.ok) throw new Error(await readErrorMessage(res));
         currentScript = await res.json();
         renderScriptReview(currentScript);
-        await loadConflicts(currentJobId);
-        await refreshJobHistory(currentJobId);
 
         updateJobBadge(currentJobId, 'SCRIPT_APPROVED');
         document.getElementById('checkpointStatusBadge').textContent = 'STATUS: SCRIPT_APPROVED';
         document.getElementById('checkpointTitle').textContent = 'Checkpoint 2 Completed: Script Approved!';
-        document.getElementById('selectedTopicTitle').textContent = 'Script locked. Ready for Milestone 7: Voice, Timestamps & Captions.';
+        document.getElementById('selectedTopicTitle').textContent = 'Script locked. Ready for Voice & Visuals.';
+        document.getElementById('studioEmptyNotice').classList.add('hidden');
         document.getElementById('voiceSection').classList.remove('hidden');
         await loadMediaAssets(currentJobId);
-        document.getElementById('voiceSection').scrollIntoView({ behavior: 'smooth' });
+        await refreshJobHistory(currentJobId);
+        navigateTo('studio');
+        showToast('Script approved! Now synthesize commentary voice & visuals.', 'success');
       } catch (err) {
-        alert('Script approval failed: ' + err.message);
+        showToast('Script approval failed: ' + err.message, 'error', 6500);
       }
     }
 
     function setSport(sport) {
       currentSport = sport;
       document.querySelectorAll('.sport-tab').forEach(btn => {
-        btn.className = 'sport-tab px-4 py-2 rounded-lg text-sm font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700';
+        btn.className = 'sport-tab inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition bg-pitch-elevated text-slate-300 hover:bg-pitch-hover';
       });
       const activeBtn = document.getElementById(`btn-${sport}`);
       if (activeBtn) {
-        activeBtn.className = 'sport-tab px-4 py-2 rounded-lg text-sm font-semibold transition bg-emerald-500 text-slate-950 font-bold';
+        activeBtn.className = 'sport-tab inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold transition bg-volt text-slate-950 shadow';
       }
     }
 
     async function runDiscovery() {
       const btn = document.getElementById('discoverBtn');
       const text = document.getElementById('discoverText');
+      const spinner = document.getElementById('discoverSpinner');
       const loading = document.getElementById('loadingIndicator');
       const empty = document.getElementById('emptyState');
       const list = document.getElementById('candidatesList');
+      const includeEmotion = document.getElementById('emotionScoreToggle').checked;
 
+      resetWorkflowSections();
       btn.disabled = true;
-      text.textContent = 'Discovering & Scoring...';
+      spinner.classList.remove('hidden');
+      text.textContent = 'Discovering & Scoring…';
       loading.classList.remove('hidden');
       empty.classList.add('hidden');
       list.innerHTML = '';
-      resetWorkflowSections();
 
       try {
-        const res = await fetch(`/api/discovery/run?sport=${currentSport}`, { method: 'POST' });
+        const res = await fetch(`/api/discovery/run?sport=${currentSport}&include_llm_emotion=${includeEmotion}`, { method: 'POST' });
         if (!res.ok) throw new Error(await readErrorMessage(res));
         const data = await res.json();
 
@@ -1498,20 +2113,25 @@
         updateJobBadge(currentJobId, 'RANKED');
         renderCandidates(data.candidates);
         await refreshJobHistory(currentJobId);
+        showToast(`Discovered ${data.candidates.length} ranked ${currentSport.toUpperCase()} stories.`, 'success');
       } catch (err) {
-        alert('Discovery error: ' + err.message);
+        showToast('Discovery error: ' + err.message, 'error', 6500);
+        empty.classList.remove('hidden');
       } finally {
         btn.disabled = false;
+        spinner.classList.add('hidden');
         text.textContent = 'Discover Trending Stories';
         loading.classList.add('hidden');
       }
     }
 
     function updateJobBadge(jobId, status) {
+      currentJobStatus = status;
       const badge = document.getElementById('jobStatusBadge');
       document.getElementById('activeJobIdText').textContent = jobId.slice(0, 8);
       document.getElementById('activeJobStatusText').textContent = status;
       badge.classList.remove('hidden');
+      updateNavStepBadges(status);
     }
 
     function renderCandidates(candidates, chosenClusterId = null) {
@@ -1530,60 +2150,57 @@
 
       candidates.forEach((c, index) => {
         const card = document.createElement('div');
-        card.className = 'bg-slate-900/80 border border-slate-800 hover:border-slate-700 rounded-xl p-5 transition shadow-sm hover:shadow-md';
+        const isChosen = chosenClusterId && c.cluster_id === chosenClusterId;
+        card.className = isChosen
+          ? 'bg-pitch-elevated border border-volt/60 rounded-2xl p-5 transition shadow-lg'
+          : 'bg-pitch-card border border-pitch-border hover:border-pitch-hover rounded-2xl p-5 transition shadow';
 
-        const score = c.virality ? c.virality.final_score : 0;
-        let scoreColor = 'bg-amber-500/10 text-amber-400 border-amber-500/20';
-        if (score >= 70) scoreColor = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
-        else if (score >= 45) scoreColor = 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20';
+        const score = Math.round((c.virality ? c.virality.final_score : 0) * 10) / 10;
+        let scoreBadge = 'bg-amber-400/10 text-amber-300 border-amber-400/30';
+        if (score >= 70) scoreBadge = 'bg-volt/15 text-volt border-volt/40';
+        else if (score >= 45) scoreBadge = 'bg-indigoStudio/15 text-indigoStudio border-indigoStudio/30';
 
-        const breakdown = c.virality || {};
+        const b = c.virality || {};
         const sourcesBadges = (c.articles || []).map(a => {
-          let tierBadge = 'bg-slate-800 text-slate-400';
-          if (a.source_tier === 'tier_1') tierBadge = 'bg-emerald-950 text-emerald-400 border border-emerald-700/40';
-          else if (a.source_tier === 'tier_2') tierBadge = 'bg-blue-950 text-blue-300 border border-blue-700/40';
-          return `<span class="text-[11px] px-2 py-0.5 rounded font-mono ${tierBadge}" title="${escapeHtml(a.url)}">${escapeHtml(a.domain)}</span>`;
+          let tierBadge = 'bg-pitch-well text-slate-400 border-pitch-border';
+          if (a.source_tier === 'tier_1') tierBadge = 'bg-emerald-950/70 text-emerald-300 border-emerald-700/40';
+          else if (a.source_tier === 'tier_2') tierBadge = 'bg-indigoStudio/15 text-indigoStudio border-indigoStudio/30';
+          return `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener" class="text-[11px] px-2 py-0.5 rounded-md font-mono border hover:underline ${tierBadge}">${escapeHtml(a.domain)}</a>`;
         }).join(' ');
 
-        const isChosen = chosenClusterId && c.cluster_id === chosenClusterId;
         const btnClass = isChosen
-          ? 'select-story-btn px-4 py-2 rounded-lg text-xs font-bold bg-cyan-400 text-slate-950 transition shadow'
-          : 'select-story-btn px-4 py-2 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow';
+          ? 'select-story-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-indigoStudio text-slate-950 transition shadow'
+          : 'select-story-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-volt text-slate-950 hover:bg-volt-light active:scale-95 transition shadow';
         const btnLabel = isChosen ? 'Selected ✓' : 'Select Story →';
 
         card.innerHTML = `
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div class="flex-1 space-y-2">
-              <div class="flex items-center space-x-2">
-                <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">#${index + 1}</span>
-                <span class="text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-400 uppercase">${escapeHtml(c.sport)}</span>
-                <span class="text-xs text-slate-500">&bull; ${c.age_hours}h ago</span>
+              <div class="flex items-center flex-wrap gap-2">
+                <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-pitch-well text-slate-200 border border-pitch-border">#${index + 1}</span>
+                <span class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md bg-indigoStudio/15 text-indigoStudio uppercase">${escapeHtml(c.sport)}</span>
+                <span class="text-xs text-slate-400 font-mono">${c.age_hours}h ago</span>
               </div>
-              <h3 class="text-base font-semibold text-slate-100">${escapeHtml(c.primary_headline)}</h3>
-              
-              <!-- Source Badges -->
-              <div class="flex flex-wrap items-center gap-1.5 pt-1">
-                <span class="text-xs text-slate-500 mr-1">${c.source_count} source(s):</span>
+              <h3 class="text-base font-bold text-slate-100 leading-snug">${escapeHtml(c.primary_headline)}</h3>
+              <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span class="text-[11px] text-slate-400 font-mono mr-1">${c.source_count} source(s):</span>
                 ${sourcesBadges}
               </div>
-
-              <!-- Virality Breakdown Bar -->
-              <div class="pt-2 flex flex-wrap gap-2 text-xs text-slate-400 font-mono">
-                <span class="bg-slate-950 px-2 py-1 rounded border border-slate-800">Recency: <strong class="text-slate-200">${breakdown.recency_score || 0}/25</strong></span>
-                <span class="bg-slate-950 px-2 py-1 rounded border border-slate-800">Sources: <strong class="text-slate-200">${breakdown.sources_score || 0}/25</strong></span>
-                <span class="bg-slate-950 px-2 py-1 rounded border border-slate-800">Reddit: <strong class="text-slate-200">${breakdown.reddit_velocity_score || 0}/25</strong></span>
-                <span class="bg-slate-950 px-2 py-1 rounded border border-slate-800">Stars: <strong class="text-slate-200">${breakdown.star_weight_score || 0}/15</strong></span>
-                <span class="bg-slate-950 px-2 py-1 rounded border border-slate-800">Pageviews: <strong class="text-slate-200">${breakdown.pageview_interest_score || 0}/10</strong></span>
+              <div class="pt-1.5 flex flex-wrap gap-1.5 text-[11px] text-slate-400 font-mono">
+                <span class="bg-pitch-well px-2 py-0.5 rounded border border-pitch-border">Recency <strong class="text-slate-200">${b.recency_score || 0}/25</strong></span>
+                <span class="bg-pitch-well px-2 py-0.5 rounded border border-pitch-border">Sources <strong class="text-slate-200">${b.sources_score || 0}/25</strong></span>
+                <span class="bg-pitch-well px-2 py-0.5 rounded border border-pitch-border">Reddit <strong class="text-slate-200">${b.reddit_velocity_score || 0}/25</strong></span>
+                <span class="bg-pitch-well px-2 py-0.5 rounded border border-pitch-border">Stars <strong class="text-slate-200">${b.star_weight_score || 0}/15</strong></span>
+                <span class="bg-pitch-well px-2 py-0.5 rounded border border-pitch-border">Views <strong class="text-slate-200">${b.pageview_interest_score || 0}/10</strong></span>
               </div>
             </div>
 
-            <!-- Score Badge & Choose Action -->
-            <div class="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-3 border-t md:border-t-0 pt-3 md:pt-0 border-slate-800">
-              <div class="text-center">
-                <div class="px-3.5 py-1.5 rounded-xl border text-sm font-bold font-mono ${scoreColor}">
-                  ⚡ ${score} <span class="text-[10px] font-normal text-slate-400">/ 100</span>
+            <div class="flex flex-row sm:flex-col items-center sm:items-end justify-between gap-3 border-t sm:border-t-0 pt-3 sm:pt-0 border-pitch-border shrink-0">
+              <div class="text-right">
+                <div class="px-3.5 py-1.5 rounded-xl border text-sm font-extrabold font-mono ${scoreBadge}">
+                  ${score} <span class="text-[10px] font-normal text-slate-400">/100</span>
                 </div>
-                <div class="text-[10px] text-slate-500 uppercase font-semibold mt-1">Virality Score</div>
+                <div class="text-[10px] text-slate-500 uppercase font-mono mt-1">Virality</div>
               </div>
               <button type="button" id="btn-select-${escapeHtml(c.cluster_id)}" class="${btnClass}">
                 ${btnLabel}
@@ -1598,12 +2215,15 @@
 
     async function chooseTopic(clusterId, headline) {
       if (!currentJobId) {
-        alert("No active job. Please run discovery first.");
+        showToast('No active job. Run discovery first.', 'warning');
         return;
       }
-      if (!confirm(`Confirm selection of topic:\n\n"${headline}"\n\nThis will complete Checkpoint 1 and move the pipeline to TOPIC_CHOSEN.`)) {
-        return;
-      }
+      const ok = await openConfirmDialog(
+        'Checkpoint 1: Select Topic',
+        `Confirm topic selection:\n\n"${headline}"\n\nThis locks the story topic for source ingestion and scripting.`,
+        'Select Story'
+      );
+      if (!ok) return;
 
       try {
         const res = await fetch(`/api/discovery/choose-topic?job_id=${currentJobId}`, {
@@ -1617,21 +2237,19 @@
         resetWorkflowSections();
         updateJobBadge(updatedJob.job_id, updatedJob.status);
 
-        // Visually mark selected button
         document.querySelectorAll('.select-story-btn').forEach(b => {
-          b.className = 'select-story-btn px-4 py-2 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 active:scale-95 transition shadow';
+          b.className = 'select-story-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-pitch-elevated text-slate-200 hover:bg-pitch-hover transition';
           b.textContent = 'Select Story →';
         });
         const selectedBtn = document.getElementById(`btn-select-${clusterId}`);
         if (selectedBtn) {
-          selectedBtn.className = 'select-story-btn px-4 py-2 rounded-lg text-xs font-bold bg-cyan-400 text-slate-950 transition shadow';
+          selectedBtn.className = 'select-story-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-indigoStudio text-slate-950 transition shadow';
           selectedBtn.textContent = 'Selected ✓';
         }
 
-        // Show Checkpoint 1 confirmation banner cleanly reset for drafting
         const banner = document.getElementById('checkpointBanner');
         document.getElementById('checkpointTitle').textContent = 'Checkpoint 1: Topic Selected!';
-        document.getElementById('selectedTopicTitle').textContent = `"${headline}" — Ready to Fetch Sources & Extract Facts`;
+        document.getElementById('selectedTopicTitle').textContent = `"${headline}" — Ready to fetch sources & draft script.`;
         document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${updatedJob.status}`;
         const nextBtn = document.getElementById('nextStageBtn');
         nextBtn.classList.remove('hidden');
@@ -1641,12 +2259,13 @@
         banner.classList.remove('hidden');
         await refreshJobHistory(updatedJob.job_id);
         window.scrollTo({ top: 0, behavior: 'smooth' });
+        showToast('Checkpoint 1 completed! Click Draft & Verify Script.', 'success');
       } catch (err) {
-        alert('Failed to select topic: ' + err.message);
+        showToast('Failed to select topic: ' + err.message, 'error', 6500);
       }
     }
 
-    async function loadJobById(jobId) {
+    async function loadJobById(jobId, explicitPage = null) {
       if (!jobId) return;
       try {
         const res = await fetch(`/api/jobs/${jobId}`);
@@ -1659,16 +2278,13 @@
         document.getElementById('emptyState').classList.remove('hidden');
 
         currentJobId = latest.job_id;
-        if (latest.sport) {
-          setSport(latest.sport);
-        }
+        if (latest.sport) setSport(latest.sport);
         updateJobBadge(latest.job_id, latest.status);
-        const sel = document.getElementById('jobHistorySelect');
-        if (sel && Array.from(sel.options).some(o => o.value === latest.job_id)) {
-          sel.value = latest.job_id;
-        }
+        await refreshJobHistory(latest.job_id);
 
-        if (latest.status === 'RANKED' || latest.status === 'TOPIC_CHOSEN' || latest.status === 'FACTS_VERIFIED') {
+        let recommendedPage = 'discover';
+
+        if (['RANKED', 'TOPIC_CHOSEN', 'FACTS_VERIFIED'].includes(latest.status)) {
           let chosenTopic = null;
           const stagesRes = await fetch(`/api/jobs/${latest.job_id}/stages`);
           if (stagesRes.ok) {
@@ -1677,10 +2293,7 @@
               if (stages[i].stage_name === 'ranking') {
                 try {
                   const out = JSON.parse(stages[i].output_json || '{}');
-                  if (out.chosen_topic) {
-                    chosenTopic = out.chosen_topic;
-                    break;
-                  }
+                  if (out.chosen_topic) { chosenTopic = out.chosen_topic; break; }
                 } catch (_) {}
               }
             }
@@ -1688,8 +2301,7 @@
 
           const candRes = await fetch(`/api/discovery/candidates?job_id=${latest.job_id}`);
           if (candRes.ok) {
-            const candidates = await candRes.json();
-            renderCandidates(candidates, chosenTopic ? chosenTopic.cluster_id : null);
+            renderCandidates(await candRes.json(), chosenTopic ? chosenTopic.cluster_id : null);
           }
 
           if (latest.status === 'TOPIC_CHOSEN' || latest.status === 'FACTS_VERIFIED') {
@@ -1718,21 +2330,26 @@
               }
             }
           }
+          recommendedPage = 'discover';
         } else if (['SCRIPT_DRAFTED', 'SCRIPT_APPROVED', 'MEDIA_READY', 'RENDERED', 'VIDEO_APPROVED', 'PUBLISHED'].includes(latest.status)) {
-          const banner = document.getElementById('checkpointBanner');
           const isApproved = ['SCRIPT_APPROVED', 'MEDIA_READY', 'RENDERED', 'VIDEO_APPROVED', 'PUBLISHED'].includes(latest.status);
           const isPublished = latest.status === 'PUBLISHED';
           const isVideoApproved = latest.status === 'VIDEO_APPROVED';
 
+          if (latest.status === 'SCRIPT_DRAFTED') recommendedPage = 'script';
+          else if (latest.status === 'SCRIPT_APPROVED' || latest.status === 'MEDIA_READY') recommendedPage = 'studio';
+          else recommendedPage = 'export';
+
+          const banner = document.getElementById('checkpointBanner');
           if (isPublished) {
-            document.getElementById('checkpointTitle').textContent = 'Pipeline Completed: Release Bundle Exported!';
-            document.getElementById('selectedTopicTitle').textContent = 'All video, caption, metadata, and provenance files packaged cleanly.';
+            document.getElementById('checkpointTitle').textContent = 'Pipeline Completed: Saved to published/!';
+            document.getElementById('selectedTopicTitle').textContent = 'Final MP4 and metadata ready on the Render & Publish page.';
           } else if (isVideoApproved) {
             document.getElementById('checkpointTitle').textContent = 'Checkpoint 3 Completed: Video Approved!';
-            document.getElementById('selectedTopicTitle').textContent = 'Final MP4 approved. Ready to package Milestone 10 release bundle.';
+            document.getElementById('selectedTopicTitle').textContent = 'Ready to save final MP4 & metadata to published/.';
           } else {
-            document.getElementById('checkpointTitle').textContent = isApproved ? 'Checkpoint 2 Completed: Script Approved!' : 'Checkpoint 2: Script Review & Provenance';
-            document.getElementById('selectedTopicTitle').textContent = isApproved ? 'Script approved. Voiceover & media assets grounded.' : 'Review each sentence and cited evidence quotes below.';
+            document.getElementById('checkpointTitle').textContent = isApproved ? 'Checkpoint 2 Completed: Script Approved!' : 'Checkpoint 2: Script Review';
+            document.getElementById('selectedTopicTitle').textContent = isApproved ? 'Script locked. Audio & visuals active.' : 'Review beats & cited quotes on the Script Studio page.';
           }
           document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${latest.status}`;
           document.getElementById('nextStageBtn').classList.add('hidden');
@@ -1751,12 +2368,6 @@
             renderScriptReview(currentScript);
             await loadConflicts(latest.job_id);
             if (isApproved) {
-              const approveBtn = document.getElementById('approveScriptBtn');
-              if (approveBtn) {
-                approveBtn.disabled = true;
-                approveBtn.textContent = 'Approved ✓';
-                approveBtn.className = 'px-5 py-2 rounded-xl text-sm font-bold bg-slate-800 text-slate-400 border border-slate-700 cursor-default';
-              }
               await loadVoiceAndCaptions(latest.job_id);
               await loadMediaAssets(latest.job_id);
               await loadRenderStatus(latest.job_id);
@@ -1768,37 +2379,72 @@
         } else if (latest.status === 'FAILED') {
           const banner = document.getElementById('checkpointBanner');
           document.getElementById('checkpointTitle').textContent = 'Previous Job Failed';
-          document.getElementById('selectedTopicTitle').textContent = latest.error_message || 'A pipeline stage encountered an error. Run discovery below to start a new job.';
+          document.getElementById('selectedTopicTitle').textContent = latest.error_message || 'A pipeline stage encountered an error. Run discovery to start a new job.';
           document.getElementById('checkpointStatusBadge').textContent = 'STATUS: FAILED';
           document.getElementById('nextStageBtn').classList.add('hidden');
           banner.classList.remove('hidden');
+          recommendedPage = 'discover';
         }
+
+        navigateTo(explicitPage || recommendedPage);
       } catch (e) {
         console.warn('Could not load job state:', e);
       }
     }
 
-    // Auto-restore latest job state on page load (crash resumption)
-    window.addEventListener('DOMContentLoaded', async () => {
-      const dialog = document.getElementById('mediaModal');
-      if (dialog && !('closedBy' in HTMLDialogElement.prototype)) {
-        const outside = (e) => {
-          const r = dialog.getBoundingClientRect();
-          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-        };
-        let pressedOutside = false;
-        dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
-        dialog.addEventListener('pointerup', (e) => {
-          if (pressedOutside && outside(e)) dialog.close();
-          pressedOutside = false;
+    function setupDialogFallbacks() {
+      // Confirmation dialog button listeners
+      const cDialog = document.getElementById('confirmDialog');
+      if (cDialog) {
+        document.getElementById('confirmCancelBtn').addEventListener('click', () => cDialog.close('cancel'));
+        document.getElementById('confirmProceedBtn').addEventListener('click', () => cDialog.close('confirm'));
+        cDialog.addEventListener('close', () => {
+          if (confirmResolver) {
+            const fn = confirmResolver;
+            confirmResolver = null;
+            fn(cDialog.returnValue === 'confirm');
+          }
+          cDialog.returnValue = '';
         });
       }
 
-      const latest = await refreshJobHistory();
-      if (latest && latest.job_id) {
-        await loadJobById(latest.job_id);
+      // Light-dismiss pointerdown/pointerup fallback for browsers without closedby="any"
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        document.querySelectorAll('dialog[closedby="any"]').forEach(dlg => {
+          const outside = (e) => {
+            const r = dlg.getBoundingClientRect();
+            return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+          };
+          let pressedOutside = false;
+          dlg.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+          dlg.addEventListener('pointerup', (e) => {
+            if (pressedOutside && outside(e)) dlg.close('cancel');
+            pressedOutside = false;
+          });
+        });
+      }
+    }
+
+    window.addEventListener('hashchange', () => {
+      const h = (window.location.hash || '').replace(/^#/, '');
+      if (['discover', 'script', 'studio', 'export'].includes(h) && h !== currentPage) {
+        navigateTo(h, false);
       }
     });
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      setupDialogFallbacks();
+      const hashPage = (window.location.hash || '').replace(/^#/, '');
+      const validHash = ['discover', 'script', 'studio', 'export'].includes(hashPage) ? hashPage : null;
+
+      const latest = await refreshJobHistory();
+      if (latest && latest.job_id) {
+        await loadJobById(latest.job_id, validHash);
+      } else {
+        navigateTo(validHash || 'discover');
+      }
+    });
+
     let currentModalBeatId = null;
     let currentModalTab = 'photo';
 
@@ -1821,9 +2467,7 @@
 
     function closeMediaModal() {
       const modal = document.getElementById('mediaModal');
-      if (modal && modal.open) {
-        modal.close();
-      }
+      if (modal && modal.open) modal.close();
     }
 
     function switchMediaTab(tab) {
@@ -1834,12 +2478,12 @@
       const statContent = document.getElementById('modalStatContent');
 
       if (tab === 'photo') {
-        tabPhoto.className = 'px-4 py-2 border-b-2 border-emerald-500 text-emerald-400 font-bold';
+        tabPhoto.className = 'px-4 py-2 border-b-2 border-volt text-volt font-bold';
         tabStat.className = 'px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200';
         photoContent.classList.remove('hidden');
         statContent.classList.add('hidden');
       } else {
-        tabStat.className = 'px-4 py-2 border-b-2 border-amber-500 text-amber-400 font-bold';
+        tabStat.className = 'px-4 py-2 border-b-2 border-amber-400 text-amber-300 font-bold';
         tabPhoto.className = 'px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200';
         statContent.classList.remove('hidden');
         photoContent.classList.add('hidden');
@@ -1848,15 +2492,14 @@
 
     async function applyReplaceVisual() {
       if (!currentJobId || currentModalBeatId === null) return;
-
       const btn = document.getElementById('modalApplyBtn');
       const icon = document.getElementById('modalApplyIcon');
       const text = document.getElementById('modalApplyText');
 
       btn.disabled = true;
-      icon.textContent = '🌀';
+      icon.textContent = '◌';
       icon.className = 'inline-block animate-spin';
-      text.textContent = 'Grounding Visual...';
+      text.textContent = 'Grounding…';
 
       try {
         const payload = {
@@ -1872,17 +2515,15 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
-
-        if (!res.ok) {
-          throw new Error(await readErrorMessage(res));
-        }
+        if (!res.ok) throw new Error(await readErrorMessage(res));
 
         const replacedBeatId = currentModalBeatId;
         closeMediaModal();
         await loadMediaAssets(currentJobId);
         setPreviewMediaBeat(replacedBeatId);
+        showToast(`Replaced visual for Beat #${replacedBeatId}.`, 'success');
       } catch (err) {
-        alert('Failed to replace visual: ' + err.message);
+        showToast('Failed to replace visual: ' + err.message, 'error', 6500);
       } finally {
         btn.disabled = false;
         icon.textContent = '✓';
@@ -1891,67 +2532,5 @@
       }
     }
   </script>
-
-  <!-- Native Modal Dialog for Replacing / Customizing Beat Visual -->
-  <dialog id="mediaModal" closedby="any" aria-labelledby="mediaModalTitle" class="m-auto bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-[calc(100%-2rem)] p-6 shadow-2xl space-y-4 text-slate-100">
-    <div class="flex items-center justify-between">
-      <h2 id="mediaModalTitle" class="text-base font-bold text-slate-100 flex items-center gap-2">
-        <span>🎨</span> Replace Visual for Beat #<span id="modalBeatId">1</span>
-      </h2>
-      <button type="button" onclick="closeMediaModal()" aria-label="Close modal" class="text-slate-400 hover:text-slate-200 text-lg leading-none px-1">&times;</button>
-    </div>
-
-    <p id="modalBeatText" class="text-xs text-slate-400 italic line-clamp-2 bg-slate-950 p-2.5 rounded-lg border border-slate-800"></p>
-
-    <!-- Tabs: Photo vs Stat Card -->
-    <div class="flex border-b border-slate-800 text-xs font-semibold">
-      <button type="button" id="modalTabPhoto" onclick="switchMediaTab('photo')" class="px-4 py-2 border-b-2 border-emerald-500 text-emerald-400 font-bold">
-        📸 Search Photo
-      </button>
-      <button type="button" id="modalTabStat" onclick="switchMediaTab('stat_card')" class="px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200">
-        📊 Custom Stat Card
-      </button>
-    </div>
-
-    <!-- Photo Tab Content -->
-    <div id="modalPhotoContent" class="space-y-3">
-      <div>
-        <label for="modalSearchQuery" class="block text-xs font-mono text-slate-400 mb-1">Search Keywords (Athlete, Team, Match, Action)</label>
-        <input type="text" id="modalSearchQuery" autofocus class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" placeholder="e.g. Roy Keane football, Mikel Oyarzabal, England celebration">
-      </div>
-      <div>
-        <label for="modalProviderSelect" class="block text-xs font-mono text-slate-400 mb-1">Provider Preference</label>
-        <select id="modalProviderSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
-          <option value="all">All Providers (Wikimedia Commons, Pexels, Pixabay)</option>
-          <option value="wikimedia">Wikimedia Commons (Athletes & Venues)</option>
-          <option value="pexels">Pexels (Sports Photography)</option>
-          <option value="pixabay">Pixabay (Match Atmosphere)</option>
-        </select>
-      </div>
-    </div>
-
-    <!-- Stat Card Tab Content -->
-    <div id="modalStatContent" class="hidden space-y-3">
-      <div>
-        <label for="modalStatValue" class="block text-xs font-mono text-slate-400 mb-1">Stat Value / Metric (e.g. 43 GAMES, 100 GOALS, #1 RANK)</label>
-        <input type="text" id="modalStatValue" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" placeholder="e.g. 43 GAMES">
-      </div>
-      <div>
-        <label for="modalStatLabel" class="block text-xs font-mono text-slate-400 mb-1">Stat Label / Milestone Title</label>
-        <input type="text" id="modalStatLabel" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" placeholder="e.g. SPAIN UNBEATEN STREAK">
-      </div>
-    </div>
-
-    <!-- Action Buttons -->
-    <div class="flex items-center justify-end gap-3 pt-2">
-      <button type="button" onclick="closeMediaModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
-        Cancel
-      </button>
-      <button type="button" id="modalApplyBtn" onclick="applyReplaceVisual()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition flex items-center gap-1.5">
-        <span id="modalApplyIcon">✓</span>
-        <span id="modalApplyText">Apply Visual</span>
-      </button>
-    </div>
-  </dialog>
 </body>
 </html>
