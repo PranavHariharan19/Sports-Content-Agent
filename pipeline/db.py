@@ -842,7 +842,7 @@ class DatabaseManager:
                 if action == "approve":
                     beat.verifier_verdict = VerificationVerdict.SUPPORTED
                     beat.lint_errors = []
-                elif action == "edit" and edited_text:
+                elif action == "edit" and edited_text and edited_text.strip():
                     beat.spoken_text = edited_text.strip()
                     beat.word_count = len(beat.spoken_text.split())
                     beat.estimated_duration_seconds = round(beat.word_count / 2.5, 1)

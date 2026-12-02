@@ -49,3 +49,48 @@ def test_job_api_lifecycle(test_client: TestClient, db_manager: DatabaseManager)
     # API: 404 for nonexistent job
     not_found = test_client.get("/api/jobs/nonexistent-id")
     assert not_found.status_code == 404
+
+
+def test_dashboard_ui_renders_clean_controls(test_client: TestClient, db_manager: DatabaseManager):
+    """Verify the SPA dashboard serves valid UI controls without CSS/DOM conflicts."""
+    for route in ("/", "/ui"):
+        res = test_client.get(route)
+        assert res.status_code == 200
+        html = res.text
+        assert '<dialog id="mediaModal" closedby="any"' in html
+        assert "relative z-10 absolute" not in html
+        assert "function resetWorkflowSections()" in html
+        assert "function escapeHtml(" in html
+        assert "async function readErrorMessage(" in html
+
+
+def test_record_beat_override_ignores_whitespace_edit(db_manager: DatabaseManager):
+    """Verify whitespace-only edited text does not blank out a beat's spoken text."""
+    from schemas.script import BeatType, GeneratedScript, ScriptBeat
+
+    db_manager.create_job(job_id="ws-job-1", sport=SportType.FOOTBALL)
+    script = GeneratedScript(
+        script_id="scr_ws_1",
+        job_id="ws-job-1",
+        headline="Test Headline",
+        beats=[
+            ScriptBeat(
+                beat_id=1,
+                beat_type=BeatType.HOOK,
+                spoken_text="Original commentary line.",
+                is_factual=False,
+            )
+        ],
+    )
+    db_manager.save_script(script)
+
+    updated = db_manager.record_beat_override(
+        job_id="ws-job-1",
+        beat_id=1,
+        action="edit",
+        reason="Reviewed whitespace case",
+        edited_text="   ",
+    )
+    assert updated is not None
+    assert updated.beats[0].spoken_text == "Original commentary line."
+    assert updated.beats[0].word_count == 3

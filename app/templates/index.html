@@ -8,6 +8,15 @@
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
     body { font-family: 'Inter', sans-serif; }
+    dialog#mediaModal:modal {
+      overscroll-behavior: contain;
+    }
+    dialog#mediaModal::backdrop {
+      background-color: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(4px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen">
@@ -139,11 +148,11 @@
               Render Assets & Synchronized Captions
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <a id="downloadAssBtn" href="#" target="_blank" class="flex items-center justify-center space-x-1.5 p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-cyan-300 transition">
+              <a id="downloadAssBtn" href="#" download class="flex items-center justify-center space-x-1.5 p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-cyan-300 transition">
                 <span>📄</span>
                 <span>Burn-In (.ass)</span>
               </a>
-              <a id="downloadSrtBtn" href="#" target="_blank" class="flex items-center justify-center space-x-1.5 p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+              <a id="downloadSrtBtn" href="#" download class="flex items-center justify-center space-x-1.5 p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 transition">
                 <span>📝</span>
                 <span>Subtitles (.srt)</span>
               </a>
@@ -189,7 +198,7 @@
             </div>
 
             <!-- Mock YouTube Shorts Right-Rail Actions -->
-            <div class="relative z-10 absolute right-3 bottom-14 flex flex-col items-center space-y-3 opacity-75 text-xs text-white">
+            <div class="absolute z-10 right-3 bottom-14 flex flex-col items-center space-y-3 opacity-75 text-xs text-white">
               <div class="text-center">👍<div class="text-[9px]">Like</div></div>
               <div class="text-center">💬<div class="text-[9px]">Remix</div></div>
               <div class="text-center">↗️<div class="text-[9px]">Share</div></div>
@@ -292,6 +301,93 @@
     let currentMediaAssets = [];
     let captionSyncHandler = null;
     let lastActiveBeatId = null;
+    let voiceResetTimer = null;
+    let mediaResetTimer = null;
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function readErrorMessage(res) {
+      const raw = await res.text();
+      if (!raw) return `HTTP ${res.status}`;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.detail === 'string') return parsed.detail;
+        if (parsed && parsed.detail !== undefined) return JSON.stringify(parsed.detail);
+      } catch (_) {}
+      return raw;
+    }
+
+    function resetWorkflowSections() {
+      currentFactsById = {};
+      currentScript = null;
+      currentMediaAssets = [];
+      lastActiveBeatId = null;
+
+      if (voiceResetTimer) {
+        clearTimeout(voiceResetTimer);
+        voiceResetTimer = null;
+      }
+      if (mediaResetTimer) {
+        clearTimeout(mediaResetTimer);
+        mediaResetTimer = null;
+      }
+
+      document.getElementById('checkpointBanner').classList.add('hidden');
+      document.getElementById('checkpointTitle').textContent = 'Checkpoint 1: Topic Selected!';
+      document.getElementById('selectedTopicTitle').textContent = 'Ready for Stage 3: Source Verification';
+      const nextBtn = document.getElementById('nextStageBtn');
+      nextBtn.classList.remove('hidden');
+      nextBtn.disabled = false;
+      nextBtn.textContent = 'Draft & Verify Script →';
+      nextBtn.onclick = () => runSourceAndScriptPipeline(false);
+      document.getElementById('checkpointStatusBadge').textContent = 'STATUS: TOPIC_CHOSEN';
+
+      document.getElementById('scriptReviewSection').classList.add('hidden');
+      document.getElementById('scriptBeatsList').innerHTML = '';
+      document.getElementById('scriptDuration').textContent = '0s';
+      document.getElementById('scriptWords').textContent = '0';
+
+      document.getElementById('voiceSection').classList.add('hidden');
+      document.getElementById('voicePreviewContainer').classList.add('hidden');
+      document.getElementById('generateVoiceIcon').textContent = '⚡';
+      document.getElementById('generateVoiceIcon').className = '';
+      document.getElementById('generateVoiceText').textContent = 'Generate Voice & Captions';
+      const audioEl = document.getElementById('voiceAudioPlayer');
+      if (captionSyncHandler) {
+        audioEl.removeEventListener('timeupdate', captionSyncHandler);
+        captionSyncHandler = null;
+      }
+      audioEl.pause();
+      audioEl.removeAttribute('src');
+      audioEl.load();
+
+      const phone = document.getElementById('phoneScreenMockup');
+      if (phone) phone.style.backgroundImage = '';
+      const placeholder = document.getElementById('phonePlaceholderCenter');
+      if (placeholder) placeholder.classList.remove('hidden');
+      const beatBadge = document.getElementById('previewBeatBadge');
+      if (beatBadge) {
+        beatBadge.textContent = 'BEAT #1';
+        beatBadge.className = 'px-2 py-0.5 rounded bg-slate-800/90 text-cyan-300 font-semibold border border-slate-700';
+      }
+      document.getElementById('playerPlaybackTime').textContent = '00:00.0';
+      document.getElementById('liveCaptionDisplay').innerHTML =
+        '<span class="text-xs text-slate-400 font-normal italic lowercase">Press Play on audio to view word-level animated highlighting</span>';
+
+      document.getElementById('mediaSection').classList.add('hidden');
+      document.getElementById('mediaStoryboardContainer').classList.add('hidden');
+      document.getElementById('storyboardCardsList').innerHTML = '';
+      document.getElementById('generateMediaIcon').textContent = '⚡';
+      document.getElementById('generateMediaIcon').className = '';
+      document.getElementById('generateMediaText').textContent = 'Ground & Generate Media';
+    }
 
     function formatTimeDisplay(seconds) {
       const mins = Math.floor(seconds / 60);
@@ -329,11 +425,18 @@
         const duration = voiceData.audio.duration_seconds || 0;
         const words = voiceData.words_total || 0;
         const pacing = duration > 0 ? (words / duration).toFixed(1) : '0.0';
+        const usedVoice = voiceData.audio.voice_used || 'Default';
 
         document.getElementById('audioDurationText').textContent = `${duration}s`;
         document.getElementById('audioWordsText').textContent = words;
         document.getElementById('audioPacingText').textContent = `${pacing} wps`;
-        document.getElementById('voiceBadge').textContent = voiceData.audio.voice_used || 'Default';
+        document.getElementById('voiceBadge').textContent = usedVoice;
+
+        const voiceSelect = document.getElementById('voiceSelect');
+        if (voiceSelect && Array.from(voiceSelect.options).some(o => o.value === usedVoice)) {
+          voiceSelect.value = usedVoice;
+        }
+        document.getElementById('generateVoiceText').textContent = 'Regenerate Voice & Captions';
 
         // Set download links
         document.getElementById('downloadAssBtn').href = `/api/jobs/${jobId}/captions?format=ass`;
@@ -342,9 +445,6 @@
 
         // Wire synchronized 9:16 caption preview
         setupAudioCaptionSync(audioEl, captionData.words || [], captionData.chunks || [], captionData.beats || []);
-
-        // Also check and load media grounding assets (Milestone 8)
-        loadMediaAssets(jobId);
       } catch (err) {
         console.warn('Could not load existing voice data:', err);
       }
@@ -352,6 +452,7 @@
 
     function setPreviewMediaBeat(beatId) {
       if (!currentJobId) return;
+      lastActiveBeatId = beatId;
       const phone = document.getElementById('phoneScreenMockup');
       const placeholder = document.getElementById('phonePlaceholderCenter');
       if (phone) {
@@ -366,16 +467,16 @@
       const display = document.getElementById('liveCaptionDisplay');
       const timeDisplay = document.getElementById('playerPlaybackTime');
       const beatBadge = document.getElementById('previewBeatBadge');
-      const phone = document.getElementById('phoneScreenMockup');
-      const placeholder = document.getElementById('phonePlaceholderCenter');
 
       if (captionSyncHandler) {
         audioEl.removeEventListener('timeupdate', captionSyncHandler);
       }
+      lastActiveBeatId = currentMediaAssets.length > 0 ? currentMediaAssets[0].beat_id : null;
+      timeDisplay.textContent = '00:00.0';
 
       // Initial state
       if (chunks.length > 0) {
-        display.innerHTML = chunks[0].text;
+        display.innerHTML = escapeHtml(chunks[0].text);
       }
 
       captionSyncHandler = () => {
@@ -392,9 +493,10 @@
           beatBadge.className = 'px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 font-semibold border border-emerald-700/50';
 
           // Dynamically synchronize phone background visual with current beat!
-          if (activeVisualBeatId !== lastActiveBeatId) {
-            lastActiveBeatId = activeVisualBeatId;
+          if (activeVisualBeatId !== lastActiveBeatId && curMedia) {
             setPreviewMediaBeat(activeVisualBeatId);
+          } else {
+            lastActiveBeatId = activeVisualBeatId;
           }
         }
 
@@ -410,18 +512,19 @@
 
         if (activeChunk) {
           const renderedWords = activeChunk.words.map(w => {
+            const safeWord = escapeHtml(w.word);
             const isCurrent = activeWord && w.start_ms === activeWord.start_ms;
             if (isCurrent) {
-              return `<span class="text-yellow-300 font-black scale-110 px-1 inline-block drop-shadow-[0_0_12px_rgba(253,224,71,0.9)] underline decoration-yellow-400 decoration-2 underline-offset-4">${w.word}</span>`;
+              return `<span class="text-yellow-300 font-black scale-110 px-1 inline-block drop-shadow-[0_0_12px_rgba(253,224,71,0.9)] underline decoration-yellow-400 decoration-2 underline-offset-4">${safeWord}</span>`;
             }
-            return `<span class="text-white">${w.word}</span>`;
+            return `<span class="text-white">${safeWord}</span>`;
           });
           display.innerHTML = renderedWords.join(' ');
         } else if (!curBeat && !activeWord && !audioEl.paused) {
           // In pause between beats: clean transition indicator so no two beats overlap on screen
           display.innerHTML = `<span class="text-slate-600 text-xs tracking-widest uppercase font-mono">&bull; &bull; &bull;</span>`;
         } else if (audioEl.paused && curMs === 0 && chunks.length > 0) {
-          display.innerHTML = `<span class="text-slate-300">${chunks[0].text}</span>`;
+          display.innerHTML = `<span class="text-slate-300">${escapeHtml(chunks[0].text)}</span>`;
         }
       };
 
@@ -438,23 +541,31 @@
       const icon = document.getElementById('generateVoiceIcon');
       const voiceSelect = document.getElementById('voiceSelect');
 
+      if (voiceResetTimer) {
+        clearTimeout(voiceResetTimer);
+        voiceResetTimer = null;
+      }
+
       btn.disabled = true;
       icon.textContent = '🌀';
       icon.className = 'inline-block animate-spin';
       text.textContent = 'Synthesizing Commentary Audio...';
 
+      let succeeded = false;
       try {
         const res = await fetch(`/api/jobs/${currentJobId}/generate-voice`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ voice_override: voiceSelect.value }),
         });
-        if (!res.ok) throw new Error(await res.text());
+        if (!res.ok) throw new Error(await readErrorMessage(res));
 
         await loadVoiceAndCaptions(currentJobId);
+        await loadMediaAssets(currentJobId);
         text.textContent = 'Voice & Captions Ready ✓';
         icon.className = '';
         icon.textContent = '✓';
+        succeeded = true;
       } catch (err) {
         alert('Voice generation failed: ' + err.message);
         icon.className = '';
@@ -462,11 +573,13 @@
         text.textContent = 'Generate Voice & Captions';
       } finally {
         btn.disabled = false;
-        setTimeout(() => {
-          icon.className = '';
-          icon.textContent = '⚡';
-          text.textContent = 'Regenerate Voice & Captions';
-        }, 2000);
+        if (succeeded) {
+          voiceResetTimer = setTimeout(() => {
+            icon.className = '';
+            icon.textContent = '⚡';
+            text.textContent = 'Regenerate Voice & Captions';
+          }, 2000);
+        }
       }
     }
 
@@ -479,28 +592,39 @@
 
       try {
         const res = await fetch(`/api/jobs/${jobId}/media`);
-        if (!res.ok) return;
+        if (!res.ok) {
+          currentMediaAssets = [];
+          container.classList.add('hidden');
+          document.getElementById('generateMediaText').textContent = 'Ground & Generate Media';
+          return;
+        }
         const data = await res.json();
         currentMediaAssets = data.assets || [];
 
-        if (currentMediaAssets.length === 0) return;
+        if (currentMediaAssets.length === 0) {
+          container.classList.add('hidden');
+          document.getElementById('generateMediaText').textContent = 'Ground & Generate Media';
+          return;
+        }
 
         container.classList.remove('hidden');
         document.getElementById('mediaTotalAssetsText').textContent = data.total_assets;
         document.getElementById('mediaTotalDurationText').textContent = `${data.total_duration_seconds}s`;
         document.getElementById('mediaProvidersBadge').textContent = `Providers: ${(data.providers_used || []).join(', ')}`;
+        document.getElementById('generateMediaText').textContent = 'Regenerate Media Assets';
 
         list.innerHTML = '';
+        const cacheBust = Date.now();
         currentMediaAssets.forEach(a => {
           const card = document.createElement('div');
           card.className = 'bg-slate-950 border border-slate-800 hover:border-emerald-500/50 rounded-xl p-3 transition space-y-2 cursor-pointer group shadow-md';
-          card.onclick = () => setPreviewMediaBeat(a.beat_id);
+          card.addEventListener('click', () => setPreviewMediaBeat(a.beat_id));
 
           const isStat = a.media_type === 'stat_card';
           const typeBadge = isStat
             ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
             : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
-          const typeLabel = isStat ? '📊 Stat Card' : `📸 Photo (${a.source_provider})`;
+          const typeLabel = isStat ? '📊 Stat Card' : `📸 Photo (${escapeHtml(a.source_provider)})`;
 
           card.innerHTML = `
             <div class="flex items-center justify-between text-[11px] font-mono">
@@ -508,17 +632,21 @@
               <span class="text-slate-400">${a.duration_seconds}s</span>
             </div>
             <div class="relative overflow-hidden rounded-lg border border-slate-800 group-hover:border-slate-700">
-              <img src="/api/jobs/${jobId}/media/${a.beat_id}/image?t=${Date.now()}" alt="Beat ${a.beat_id}" class="w-full h-40 object-cover group-hover:scale-105 transition duration-300" loading="lazy">
+              <img src="/api/jobs/${encodeURIComponent(jobId)}/media/${a.beat_id}/image?t=${cacheBust}" alt="Beat ${a.beat_id}" class="w-full h-40 object-cover group-hover:scale-105 transition duration-300" loading="lazy">
               <div class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-[10px] font-mono border ${typeBadge} backdrop-blur bg-black/60">
                 ${typeLabel}
               </div>
             </div>
-            <div class="text-[11px] text-slate-300 font-semibold line-clamp-1">${a.headline}</div>
-            <div class="text-[10px] text-slate-400 line-clamp-2 italic">${a.caption_text}</div>
-            <button onclick="event.stopPropagation(); openMediaModal(${a.beat_id})" class="w-full mt-2 py-1 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-[11px] font-mono border border-slate-700/80 hover:border-emerald-500/50 flex items-center justify-center gap-1.5 transition">
+            <div class="text-[11px] text-slate-300 font-semibold line-clamp-1">${escapeHtml(a.headline)}</div>
+            <div class="text-[10px] text-slate-400 line-clamp-2 italic">${escapeHtml(a.caption_text)}</div>
+            <button type="button" class="replace-visual-btn w-full mt-2 py-1 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-[11px] font-mono border border-slate-700/80 hover:border-emerald-500/50 flex items-center justify-center gap-1.5 transition">
               <span>🔄</span> Replace Visual
             </button>
           `;
+          card.querySelector('.replace-visual-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            openMediaModal(a.beat_id);
+          });
           list.appendChild(card);
         });
 
@@ -540,59 +668,71 @@
       const text = document.getElementById('generateMediaText');
       const icon = document.getElementById('generateMediaIcon');
 
+      if (mediaResetTimer) {
+        clearTimeout(mediaResetTimer);
+        mediaResetTimer = null;
+      }
+
       btn.disabled = true;
       icon.textContent = '🌀';
       icon.className = 'inline-block animate-spin';
       text.textContent = 'Grounding & Generating Visuals...';
 
+      let succeeded = false;
       try {
         const res = await fetch(`/api/jobs/${currentJobId}/generate-media`, { method: 'POST' });
-        if (!res.ok) throw new Error(await res.text());
+        if (!res.ok) throw new Error(await readErrorMessage(res));
 
         updateJobBadge(currentJobId, 'MEDIA_READY');
+        document.getElementById('checkpointStatusBadge').textContent = 'STATUS: MEDIA_READY';
         await loadMediaAssets(currentJobId);
         text.textContent = 'Media Grounded ✓';
         icon.className = '';
         icon.textContent = '✓';
+        succeeded = true;
       } catch (err) {
         alert('Media generation failed: ' + err.message);
         icon.className = '';
         icon.textContent = '⚡';
-        text.textContent = 'Ground & Generate Media';
+        text.textContent = currentMediaAssets.length > 0 ? 'Regenerate Media Assets' : 'Ground & Generate Media';
       } finally {
         btn.disabled = false;
-        setTimeout(() => {
-          icon.className = '';
-          icon.textContent = '⚡';
-          text.textContent = 'Regenerate Media Assets';
-        }, 2000);
+        if (succeeded) {
+          mediaResetTimer = setTimeout(() => {
+            icon.className = '';
+            icon.textContent = '⚡';
+            text.textContent = 'Regenerate Media Assets';
+          }, 2000);
+        }
       }
     }
 
-    async function runSourceAndScriptPipeline() {
+    async function runSourceAndScriptPipeline(skipSourcesAndFacts = false) {
       if (!currentJobId) return;
       const nextBtn = document.getElementById('nextStageBtn');
       nextBtn.disabled = true;
-      nextBtn.textContent = 'Fetching Sources & Extracting Facts...';
+      nextBtn.textContent = skipSourcesAndFacts ? 'Drafting & Running Verifier Judge...' : 'Fetching Sources & Extracting Facts...';
 
       try {
-        // 1. Fetch sources
-        const srcRes = await fetch(`/api/jobs/${currentJobId}/fetch-sources`, { method: 'POST' });
-        if (!srcRes.ok) throw new Error(await srcRes.text());
+        if (!skipSourcesAndFacts) {
+          // 1. Fetch sources
+          const srcRes = await fetch(`/api/jobs/${currentJobId}/fetch-sources`, { method: 'POST' });
+          if (!srcRes.ok) throw new Error(await readErrorMessage(srcRes));
 
-        // 2. Extract facts
-        nextBtn.textContent = 'Verifying Evidence & Grounding...';
-        const factsRes = await fetch(`/api/jobs/${currentJobId}/extract-facts`, { method: 'POST' });
-        if (!factsRes.ok) throw new Error(await factsRes.text());
-        const ledger = await factsRes.json();
-        currentFactsById = {};
-        const factsList = Array.isArray(ledger) ? ledger : (ledger.facts || []);
-        factsList.forEach(f => { currentFactsById[f.fact_id] = f; });
+          // 2. Extract facts
+          nextBtn.textContent = 'Verifying Evidence & Grounding...';
+          const factsRes = await fetch(`/api/jobs/${currentJobId}/extract-facts`, { method: 'POST' });
+          if (!factsRes.ok) throw new Error(await readErrorMessage(factsRes));
+          const ledger = await factsRes.json();
+          currentFactsById = {};
+          const factsList = Array.isArray(ledger) ? ledger : (ledger.facts || []);
+          factsList.forEach(f => { currentFactsById[f.fact_id] = f; });
+        }
 
         // 3. Draft & verify script
         nextBtn.textContent = 'Drafting & Running Verifier Judge...';
         const scrRes = await fetch(`/api/jobs/${currentJobId}/draft-script`, { method: 'POST' });
-        if (!scrRes.ok) throw new Error(await scrRes.text());
+        if (!scrRes.ok) throw new Error(await readErrorMessage(scrRes));
         currentScript = await scrRes.json();
 
         updateJobBadge(currentJobId, 'SCRIPT_DRAFTED');
@@ -603,10 +743,18 @@
 
         renderScriptReview(currentScript);
       } catch (err) {
+        try {
+          const jRes = await fetch(`/api/jobs/${currentJobId}`);
+          if (jRes.ok) {
+            const jData = await jRes.json();
+            updateJobBadge(currentJobId, jData.status);
+            document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${jData.status}`;
+          }
+        } catch (_) {}
         alert('Script pipeline error: ' + err.message);
+        nextBtn.textContent = skipSourcesAndFacts ? 'Draft & Verify Script →' : 'Draft & Verify Script →';
       } finally {
         nextBtn.disabled = false;
-        nextBtn.textContent = 'Draft & Verify Script →';
       }
     }
 
@@ -620,14 +768,14 @@
       section.classList.remove('hidden');
       list.innerHTML = '';
 
-      let canApprove = true;
+      let issuesCount = 0;
 
-      script.beats.forEach((b) => {
+      (script.beats || []).forEach((b) => {
         const beatCard = document.createElement('div');
         const isSupported = b.verifier_verdict === 'SUPPORTED' || b.human_override;
         const hasLintErrors = (b.lint_errors && b.lint_errors.length > 0) && !b.human_override;
 
-        if (!isSupported || hasLintErrors) canApprove = false;
+        if (!isSupported || hasLintErrors) issuesCount += 1;
 
         let borderColor = 'border-emerald-500/40 bg-emerald-950/10';
         let verdictBadge = 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
@@ -641,15 +789,15 @@
 
         const evidenceCards = (b.cited_fact_ids || []).map(fid => {
           const f = currentFactsById[fid];
-          if (!f) return `<span class="text-xs text-slate-500 font-mono">[${fid}]</span>`;
+          if (!f) return `<span class="text-xs text-slate-500 font-mono">[${escapeHtml(fid)}]</span>`;
           return `
             <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-1">
               <div class="flex items-center justify-between text-[11px] text-slate-400 font-mono">
-                <span>Fact: <strong class="text-slate-200">${f.fact_id}</strong> (${f.fact_type})</span>
-                <span class="px-1.5 py-0.5 rounded bg-blue-950 text-blue-300">${f.source_tier}</span>
+                <span>Fact: <strong class="text-slate-200">${escapeHtml(f.fact_id)}</strong> (${escapeHtml(f.fact_type)})</span>
+                <span class="px-1.5 py-0.5 rounded bg-blue-950 text-blue-300">${escapeHtml(f.source_tier)}</span>
               </div>
-              <div class="text-slate-200 font-medium">"${f.claim}"</div>
-              <div class="text-slate-400 italic font-mono text-[11px]">Quote: "${f.evidence_quote}"</div>
+              <div class="text-slate-200 font-medium">"${escapeHtml(f.claim)}"</div>
+              <div class="text-slate-400 italic font-mono text-[11px]">Quote: "${escapeHtml(f.evidence_quote)}"</div>
             </div>
           `;
         }).join('');
@@ -660,16 +808,16 @@
             <div class="flex-1 space-y-1">
               <div class="flex items-center space-x-2">
                 <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Beat #${b.beat_id}</span>
-                <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 uppercase font-mono">${b.beat_type}</span>
-                <span class="text-xs px-2 py-0.5 rounded font-mono ${verdictBadge}">${b.verifier_verdict}</span>
+                <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 uppercase font-mono">${escapeHtml(b.beat_type)}</span>
+                <span class="text-xs px-2 py-0.5 rounded font-mono ${verdictBadge}">${escapeHtml(b.verifier_verdict)}</span>
                 ${b.human_override ? '<span class="text-xs px-2 py-0.5 rounded bg-purple-950 text-purple-300 font-mono border border-purple-700/40">OVERRIDDEN</span>' : ''}
               </div>
-              <p class="text-base text-slate-100 font-semibold pt-1">"${b.spoken_text}"</p>
-              ${b.verifier_reason ? `<p class="text-xs text-slate-400"><strong>Verifier reason:</strong> ${b.verifier_reason}</p>` : ''}
-              ${hasLintErrors ? `<div class="p-2 bg-rose-950/60 border border-rose-800 text-rose-300 text-xs rounded font-mono">⚠️ Lint Error: ${b.lint_errors.join('; ')}</div>` : ''}
+              <p class="text-base text-slate-100 font-semibold pt-1">"${escapeHtml(b.spoken_text)}"</p>
+              ${b.verifier_reason ? `<p class="text-xs text-slate-400"><strong>Verifier reason:</strong> ${escapeHtml(b.verifier_reason)}</p>` : ''}
+              ${hasLintErrors ? `<div class="p-2 bg-rose-950/60 border border-rose-800 text-rose-300 text-xs rounded font-mono">⚠️ Lint Error: ${escapeHtml(b.lint_errors.join('; '))}</div>` : ''}
             </div>
             <div>
-              <button onclick="overrideBeatPrompt(${b.beat_id})" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+              <button type="button" class="override-beat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
                 Override / Edit
               </button>
             </div>
@@ -678,6 +826,7 @@
           <!-- Evidence Provenance -->
           ${evidenceCards ? `<div class="mt-3 pt-3 border-t border-slate-800 space-y-2"><div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Cited Evidence Provenance:</div><div class="grid grid-cols-1 md:grid-cols-2 gap-2">${evidenceCards}</div></div>` : ''}
         `;
+        beatCard.querySelector('.override-beat-btn').addEventListener('click', () => overrideBeatPrompt(b.beat_id));
         list.appendChild(beatCard);
       });
 
@@ -687,6 +836,11 @@
         approveBtn.textContent = 'Approved ✓';
         approveBtn.className = 'px-5 py-2 rounded-xl text-sm font-bold bg-slate-800 text-slate-400 border border-slate-700 cursor-default';
         approveBtn.title = 'Script is already approved';
+      } else if (issuesCount > 0) {
+        approveBtn.disabled = false;
+        approveBtn.textContent = `Approve Script (${issuesCount} flagged) →`;
+        approveBtn.className = 'px-5 py-2 rounded-xl text-sm font-bold bg-amber-400 text-slate-950 hover:bg-amber-300 active:scale-95 transition shadow-lg cursor-pointer';
+        approveBtn.title = `${issuesCount} beat(s) flagged — clicking Approve will record an explicit human force-approval override`;
       } else {
         approveBtn.disabled = false;
         approveBtn.textContent = 'Approve Script →';
@@ -701,9 +855,19 @@
 
       const newText = prompt(`Edit spoken sentence for Beat #${beatId}:`, beat.spoken_text);
       if (newText === null) return;
+      const trimmedText = newText.trim();
+      if (!trimmedText) {
+        alert("Sentence text cannot be empty.");
+        return;
+      }
 
-      const reason = prompt("Enter required reason for overriding automated verification:", "Verified manually against source text");
-      if (!reason) return;
+      const reason = prompt("Enter required reason for overriding automated verification (min 3 chars):", "Verified manually against source text");
+      if (reason === null) return;
+      const trimmedReason = reason.trim();
+      if (trimmedReason.length < 3) {
+        alert("Override reason must be at least 3 characters.");
+        return;
+      }
 
       try {
         const res = await fetch(`/api/jobs/${currentJobId}/override-beat`, {
@@ -711,12 +875,12 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             beat_id: beatId,
-            action: newText !== beat.spoken_text ? 'edit' : 'approve',
-            edited_text: newText,
-            override_reason: reason
+            action: trimmedText !== beat.spoken_text.trim() ? 'edit' : 'approve',
+            edited_text: trimmedText,
+            override_reason: trimmedReason
           })
         });
-        if (!res.ok) throw new Error(await res.text());
+        if (!res.ok) throw new Error(await readErrorMessage(res));
         currentScript = await res.json();
         renderScriptReview(currentScript);
       } catch (err) {
@@ -730,16 +894,16 @@
 
       try {
         const res = await fetch(`/api/jobs/${currentJobId}/approve-script?force=true`, { method: 'POST' });
-        if (!res.ok) throw new Error(await res.text());
-        const approved = await res.json();
+        if (!res.ok) throw new Error(await readErrorMessage(res));
+        currentScript = await res.json();
+        renderScriptReview(currentScript);
 
         updateJobBadge(currentJobId, 'SCRIPT_APPROVED');
         document.getElementById('checkpointStatusBadge').textContent = 'STATUS: SCRIPT_APPROVED';
         document.getElementById('checkpointTitle').textContent = 'Checkpoint 2 Completed: Script Approved!';
         document.getElementById('selectedTopicTitle').textContent = 'Script locked. Ready for Milestone 7: Voice, Timestamps & Captions.';
-        document.getElementById('approveScriptBtn').disabled = true;
-        document.getElementById('approveScriptBtn').textContent = 'Approved ✓';
         document.getElementById('voiceSection').classList.remove('hidden');
+        await loadMediaAssets(currentJobId);
         document.getElementById('voiceSection').scrollIntoView({ behavior: 'smooth' });
       } catch (err) {
         alert('Script approval failed: ' + err.message);
@@ -769,10 +933,11 @@
       loading.classList.remove('hidden');
       empty.classList.add('hidden');
       list.innerHTML = '';
+      resetWorkflowSections();
 
       try {
         const res = await fetch(`/api/discovery/run?sport=${currentSport}`, { method: 'POST' });
-        if (!res.ok) throw new Error(await res.text());
+        if (!res.ok) throw new Error(await readErrorMessage(res));
         const data = await res.json();
 
         currentJobId = data.job_id;
@@ -794,13 +959,13 @@
       badge.classList.remove('hidden');
     }
 
-    function renderCandidates(candidates) {
+    function renderCandidates(candidates, chosenClusterId = null) {
       const container = document.getElementById('candidatesList');
       const count = document.getElementById('candidateCount');
       const empty = document.getElementById('emptyState');
 
       container.innerHTML = '';
-      count.textContent = candidates.length;
+      count.textContent = (candidates || []).length;
 
       if (!candidates || candidates.length === 0) {
         empty.classList.remove('hidden');
@@ -822,18 +987,24 @@
           let tierBadge = 'bg-slate-800 text-slate-400';
           if (a.source_tier === 'tier_1') tierBadge = 'bg-emerald-950 text-emerald-400 border border-emerald-700/40';
           else if (a.source_tier === 'tier_2') tierBadge = 'bg-blue-950 text-blue-300 border border-blue-700/40';
-          return `<span class="text-[11px] px-2 py-0.5 rounded font-mono ${tierBadge}" title="${a.url}">${a.domain}</span>`;
+          return `<span class="text-[11px] px-2 py-0.5 rounded font-mono ${tierBadge}" title="${escapeHtml(a.url)}">${escapeHtml(a.domain)}</span>`;
         }).join(' ');
+
+        const isChosen = chosenClusterId && c.cluster_id === chosenClusterId;
+        const btnClass = isChosen
+          ? 'select-story-btn px-4 py-2 rounded-lg text-xs font-bold bg-cyan-400 text-slate-950 transition shadow'
+          : 'select-story-btn px-4 py-2 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow';
+        const btnLabel = isChosen ? 'Selected ✓' : 'Select Story →';
 
         card.innerHTML = `
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="flex-1 space-y-2">
               <div class="flex items-center space-x-2">
                 <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">#${index + 1}</span>
-                <span class="text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-400 uppercase">${c.sport}</span>
+                <span class="text-xs font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-400 uppercase">${escapeHtml(c.sport)}</span>
                 <span class="text-xs text-slate-500">&bull; ${c.age_hours}h ago</span>
               </div>
-              <h3 class="text-base font-semibold text-slate-100">${c.primary_headline}</h3>
+              <h3 class="text-base font-semibold text-slate-100">${escapeHtml(c.primary_headline)}</h3>
               
               <!-- Source Badges -->
               <div class="flex flex-wrap items-center gap-1.5 pt-1">
@@ -859,12 +1030,13 @@
                 </div>
                 <div class="text-[10px] text-slate-500 uppercase font-semibold mt-1">Virality Score</div>
               </div>
-              <button id="btn-select-${c.cluster_id}" onclick="chooseTopic('${c.cluster_id}', '${c.primary_headline.replace(/'/g, "\\'")}')" class="select-story-btn px-4 py-2 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow">
-                Select Story &rarr;
+              <button type="button" id="btn-select-${escapeHtml(c.cluster_id)}" class="${btnClass}">
+                ${btnLabel}
               </button>
             </div>
           </div>
         `;
+        card.querySelector('.select-story-btn').addEventListener('click', () => chooseTopic(c.cluster_id, c.primary_headline));
         container.appendChild(card);
       });
     }
@@ -884,9 +1056,10 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ cluster_id: clusterId })
         });
-        if (!res.ok) throw new Error(await res.text());
+        if (!res.ok) throw new Error(await readErrorMessage(res));
         const updatedJob = await res.json();
 
+        resetWorkflowSections();
         updateJobBadge(updatedJob.job_id, updatedJob.status);
 
         // Visually mark selected button
@@ -900,9 +1073,16 @@
           selectedBtn.textContent = 'Selected ✓';
         }
 
-        // Show Checkpoint 1 confirmation banner
+        // Show Checkpoint 1 confirmation banner cleanly reset for drafting
         const banner = document.getElementById('checkpointBanner');
+        document.getElementById('checkpointTitle').textContent = 'Checkpoint 1: Topic Selected!';
         document.getElementById('selectedTopicTitle').textContent = `"${headline}" — Ready to Fetch Sources & Extract Facts`;
+        document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${updatedJob.status}`;
+        const nextBtn = document.getElementById('nextStageBtn');
+        nextBtn.classList.remove('hidden');
+        nextBtn.disabled = false;
+        nextBtn.textContent = 'Draft & Verify Script →';
+        nextBtn.onclick = () => runSourceAndScriptPipeline(false);
         banner.classList.remove('hidden');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (err) {
@@ -912,6 +1092,20 @@
 
     // Auto-restore latest job state on page load (crash resumption)
     window.addEventListener('DOMContentLoaded', async () => {
+      const dialog = document.getElementById('mediaModal');
+      if (dialog && !('closedBy' in HTMLDialogElement.prototype)) {
+        const outside = (e) => {
+          const r = dialog.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        let pressedOutside = false;
+        dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+        dialog.addEventListener('pointerup', (e) => {
+          if (pressedOutside && outside(e)) dialog.close();
+          pressedOutside = false;
+        });
+      }
+
       try {
         const res = await fetch('/api/jobs?limit=1');
         if (!res.ok) return;
@@ -920,22 +1114,64 @@
 
         const latest = jobs[0];
         currentJobId = latest.job_id;
+        if (latest.sport) {
+          setSport(latest.sport);
+        }
         updateJobBadge(latest.job_id, latest.status);
 
-        if (latest.status === 'RANKED' || latest.status === 'TOPIC_CHOSEN') {
+        if (latest.status === 'RANKED' || latest.status === 'TOPIC_CHOSEN' || latest.status === 'FACTS_VERIFIED') {
+          let chosenTopic = null;
+          const stagesRes = await fetch(`/api/jobs/${latest.job_id}/stages`);
+          if (stagesRes.ok) {
+            const stages = await stagesRes.json();
+            for (let i = stages.length - 1; i >= 0; i--) {
+              if (stages[i].stage_name === 'ranking') {
+                try {
+                  const out = JSON.parse(stages[i].output_json || '{}');
+                  if (out.chosen_topic) {
+                    chosenTopic = out.chosen_topic;
+                    break;
+                  }
+                } catch (_) {}
+              }
+            }
+          }
+
           const candRes = await fetch(`/api/discovery/candidates?job_id=${latest.job_id}`);
           if (candRes.ok) {
             const candidates = await candRes.json();
-            renderCandidates(candidates);
+            renderCandidates(candidates, chosenTopic ? chosenTopic.cluster_id : null);
           }
-          if (latest.status === 'TOPIC_CHOSEN') {
+
+          if (latest.status === 'TOPIC_CHOSEN' || latest.status === 'FACTS_VERIFIED') {
             const banner = document.getElementById('checkpointBanner');
-            document.getElementById('selectedTopicTitle').textContent = `Topic selected. Ready to fetch sources and draft script.`;
+            const isFactsDone = latest.status === 'FACTS_VERIFIED';
+            document.getElementById('checkpointTitle').textContent = isFactsDone
+              ? 'Stage 4 Complete: Verified Facts Ready!'
+              : 'Checkpoint 1: Topic Selected!';
+            const topicPrefix = chosenTopic ? `"${chosenTopic.primary_headline}" — ` : '';
+            document.getElementById('selectedTopicTitle').textContent = isFactsDone
+              ? `${topicPrefix}Facts extracted and verified. Ready to draft script.`
+              : `${topicPrefix}Ready to fetch sources and draft script.`;
+            document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${latest.status}`;
+            const nextBtn = document.getElementById('nextStageBtn');
+            nextBtn.classList.remove('hidden');
+            nextBtn.onclick = () => runSourceAndScriptPipeline(isFactsDone);
             banner.classList.remove('hidden');
+
+            if (isFactsDone) {
+              const factsRes = await fetch(`/api/jobs/${latest.job_id}/facts`);
+              if (factsRes.ok) {
+                const rawFacts = await factsRes.json();
+                currentFactsById = {};
+                const factsList = Array.isArray(rawFacts) ? rawFacts : (rawFacts.facts || []);
+                factsList.forEach(f => { currentFactsById[f.fact_id] = f; });
+              }
+            }
           }
-        } else if (['SCRIPT_DRAFTED', 'SCRIPT_APPROVED', 'MEDIA_READY', 'RENDERED'].includes(latest.status)) {
+        } else if (['SCRIPT_DRAFTED', 'SCRIPT_APPROVED', 'MEDIA_READY', 'RENDERED', 'VIDEO_APPROVED', 'PUBLISHED'].includes(latest.status)) {
           const banner = document.getElementById('checkpointBanner');
-          const isApproved = ['SCRIPT_APPROVED', 'MEDIA_READY', 'RENDERED'].includes(latest.status);
+          const isApproved = ['SCRIPT_APPROVED', 'MEDIA_READY', 'RENDERED', 'VIDEO_APPROVED', 'PUBLISHED'].includes(latest.status);
           document.getElementById('checkpointTitle').textContent = isApproved ? 'Checkpoint 2 Completed: Script Approved!' : 'Checkpoint 2: Script Review & Provenance';
           document.getElementById('selectedTopicTitle').textContent = isApproved ? 'Script approved. Voiceover & media assets grounded.' : 'Review each sentence and cited evidence quotes below.';
           document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${latest.status}`;
@@ -958,11 +1194,19 @@
               if (approveBtn) {
                 approveBtn.disabled = true;
                 approveBtn.textContent = 'Approved ✓';
+                approveBtn.className = 'px-5 py-2 rounded-xl text-sm font-bold bg-slate-800 text-slate-400 border border-slate-700 cursor-default';
               }
               await loadVoiceAndCaptions(latest.job_id);
               await loadMediaAssets(latest.job_id);
             }
           }
+        } else if (latest.status === 'FAILED') {
+          const banner = document.getElementById('checkpointBanner');
+          document.getElementById('checkpointTitle').textContent = 'Previous Job Failed';
+          document.getElementById('selectedTopicTitle').textContent = latest.error_message || 'A pipeline stage encountered an error. Run discovery below to start a new job.';
+          document.getElementById('checkpointStatusBadge').textContent = 'STATUS: FAILED';
+          document.getElementById('nextStageBtn').classList.add('hidden');
+          banner.classList.remove('hidden');
         }
       } catch (e) {
         console.warn('Could not auto-restore previous job state:', e);
@@ -979,16 +1223,20 @@
       document.getElementById('modalBeatId').textContent = beatId;
       document.getElementById('modalBeatText').textContent = beat ? `"${beat.spoken_text}"` : (asset ? asset.caption_text : '');
 
+      document.getElementById('modalProviderSelect').value = 'all';
       document.getElementById('modalSearchQuery').value = asset && asset.media_type === 'photo' ? (asset.query_used || asset.headline) : '';
       document.getElementById('modalStatValue').value = asset && asset.media_type === 'stat_card' ? asset.headline : '43 GAMES';
       document.getElementById('modalStatLabel').value = 'OFFICIAL RECORD';
 
       switchMediaTab(asset && asset.media_type === 'stat_card' ? 'stat_card' : 'photo');
-      document.getElementById('mediaModal').classList.remove('hidden');
+      document.getElementById('mediaModal').showModal();
     }
 
     function closeMediaModal() {
-      document.getElementById('mediaModal').classList.add('hidden');
+      const modal = document.getElementById('mediaModal');
+      if (modal && modal.open) {
+        modal.close();
+      }
     }
 
     function switchMediaTab(tab) {
@@ -1039,13 +1287,13 @@
         });
 
         if (!res.ok) {
-          const err = await res.json();
-          throw new Error(err.detail || 'Replacement failed');
+          throw new Error(await readErrorMessage(res));
         }
 
+        const replacedBeatId = currentModalBeatId;
         closeMediaModal();
         await loadMediaAssets(currentJobId);
-        setPreviewMediaBeat(currentModalBeatId);
+        setPreviewMediaBeat(replacedBeatId);
       } catch (err) {
         alert('Failed to replace visual: ' + err.message);
       } finally {
@@ -1057,68 +1305,66 @@
     }
   </script>
 
-  <!-- Modal for Replacing / Customizing Beat Visual -->
-  <div id="mediaModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold text-slate-100 flex items-center gap-2">
-          <span>🎨</span> Replace Visual for Beat #<span id="modalBeatId">1</span>
-        </h3>
-        <button onclick="closeMediaModal()" class="text-slate-400 hover:text-slate-200 text-lg leading-none">&times;</button>
+  <!-- Native Modal Dialog for Replacing / Customizing Beat Visual -->
+  <dialog id="mediaModal" closedby="any" aria-labelledby="mediaModalTitle" class="m-auto bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-[calc(100%-2rem)] p-6 shadow-2xl space-y-4 text-slate-100">
+    <div class="flex items-center justify-between">
+      <h2 id="mediaModalTitle" class="text-base font-bold text-slate-100 flex items-center gap-2">
+        <span>🎨</span> Replace Visual for Beat #<span id="modalBeatId">1</span>
+      </h2>
+      <button type="button" onclick="closeMediaModal()" aria-label="Close modal" class="text-slate-400 hover:text-slate-200 text-lg leading-none px-1">&times;</button>
+    </div>
+
+    <p id="modalBeatText" class="text-xs text-slate-400 italic line-clamp-2 bg-slate-950 p-2.5 rounded-lg border border-slate-800"></p>
+
+    <!-- Tabs: Photo vs Stat Card -->
+    <div class="flex border-b border-slate-800 text-xs font-semibold">
+      <button type="button" id="modalTabPhoto" onclick="switchMediaTab('photo')" class="px-4 py-2 border-b-2 border-emerald-500 text-emerald-400 font-bold">
+        📸 Search Photo
+      </button>
+      <button type="button" id="modalTabStat" onclick="switchMediaTab('stat_card')" class="px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200">
+        📊 Custom Stat Card
+      </button>
+    </div>
+
+    <!-- Photo Tab Content -->
+    <div id="modalPhotoContent" class="space-y-3">
+      <div>
+        <label for="modalSearchQuery" class="block text-xs font-mono text-slate-400 mb-1">Search Keywords (Athlete, Team, Match, Action)</label>
+        <input type="text" id="modalSearchQuery" autofocus class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" placeholder="e.g. Roy Keane football, Mikel Oyarzabal, England celebration">
       </div>
-
-      <p id="modalBeatText" class="text-xs text-slate-400 italic line-clamp-2 bg-slate-950 p-2.5 rounded-lg border border-slate-800"></p>
-
-      <!-- Tabs: Photo vs Stat Card -->
-      <div class="flex border-b border-slate-800 text-xs font-semibold">
-        <button id="modalTabPhoto" onclick="switchMediaTab('photo')" class="px-4 py-2 border-b-2 border-emerald-500 text-emerald-400 font-bold">
-          📸 Search Photo
-        </button>
-        <button id="modalTabStat" onclick="switchMediaTab('stat_card')" class="px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200">
-          📊 Custom Stat Card
-        </button>
-      </div>
-
-      <!-- Photo Tab Content -->
-      <div id="modalPhotoContent" class="space-y-3">
-        <div>
-          <label class="block text-xs font-mono text-slate-400 mb-1">Search Keywords (Athlete, Team, Match, Action)</label>
-          <input type="text" id="modalSearchQuery" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" placeholder="e.g. Roy Keane football, Mikel Oyarzabal, England celebration">
-        </div>
-        <div>
-          <label class="block text-xs font-mono text-slate-400 mb-1">Provider Preference</label>
-          <select id="modalProviderSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
-            <option value="all">All Providers (Wikimedia Commons, Pexels, Pixabay)</option>
-            <option value="wikimedia">Wikimedia Commons (Athletes & Venues)</option>
-            <option value="pexels">Pexels (Sports Photography)</option>
-            <option value="pixabay">Pixabay (Match Atmosphere)</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Stat Card Tab Content -->
-      <div id="modalStatContent" class="hidden space-y-3">
-        <div>
-          <label class="block text-xs font-mono text-slate-400 mb-1">Stat Value / Metric (e.g. 43 GAMES, 100 GOALS, #1 RANK)</label>
-          <input type="text" id="modalStatValue" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" placeholder="e.g. 43 GAMES">
-        </div>
-        <div>
-          <label class="block text-xs font-mono text-slate-400 mb-1">Stat Label / Milestone Title</label>
-          <input type="text" id="modalStatLabel" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" placeholder="e.g. SPAIN UNBEATEN STREAK">
-        </div>
-      </div>
-
-      <!-- Action Buttons -->
-      <div class="flex items-center justify-end gap-3 pt-2">
-        <button onclick="closeMediaModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
-          Cancel
-        </button>
-        <button id="modalApplyBtn" onclick="applyReplaceVisual()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition flex items-center gap-1.5">
-          <span id="modalApplyIcon">✓</span>
-          <span id="modalApplyText">Apply Visual</span>
-        </button>
+      <div>
+        <label for="modalProviderSelect" class="block text-xs font-mono text-slate-400 mb-1">Provider Preference</label>
+        <select id="modalProviderSelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+          <option value="all">All Providers (Wikimedia Commons, Pexels, Pixabay)</option>
+          <option value="wikimedia">Wikimedia Commons (Athletes & Venues)</option>
+          <option value="pexels">Pexels (Sports Photography)</option>
+          <option value="pixabay">Pixabay (Match Atmosphere)</option>
+        </select>
       </div>
     </div>
-  </div>
+
+    <!-- Stat Card Tab Content -->
+    <div id="modalStatContent" class="hidden space-y-3">
+      <div>
+        <label for="modalStatValue" class="block text-xs font-mono text-slate-400 mb-1">Stat Value / Metric (e.g. 43 GAMES, 100 GOALS, #1 RANK)</label>
+        <input type="text" id="modalStatValue" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" placeholder="e.g. 43 GAMES">
+      </div>
+      <div>
+        <label for="modalStatLabel" class="block text-xs font-mono text-slate-400 mb-1">Stat Label / Milestone Title</label>
+        <input type="text" id="modalStatLabel" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" placeholder="e.g. SPAIN UNBEATEN STREAK">
+      </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="flex items-center justify-end gap-3 pt-2">
+      <button type="button" onclick="closeMediaModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+        Cancel
+      </button>
+      <button type="button" id="modalApplyBtn" onclick="applyReplaceVisual()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition flex items-center gap-1.5">
+        <span id="modalApplyIcon">✓</span>
+        <span id="modalApplyText">Apply Visual</span>
+      </button>
+    </div>
+  </dialog>
 </body>
 </html>
