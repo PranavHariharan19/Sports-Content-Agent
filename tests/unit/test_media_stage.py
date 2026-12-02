@@ -181,3 +181,35 @@ def test_effective_sport_overrides_mislabeled_job_sport():
     )
     effective = stage._get_effective_sport("job_cricket_in_fb", SportType.FOOTBALL, script, [])
     assert effective == SportType.CRICKET
+
+
+def test_country_and_club_not_misclassified_as_person():
+    stage = MediaPipelineStage(MagicMock(spec=DatabaseManager))
+    assert stage._is_person_name("New Zealand") is False
+    assert stage._is_person_name("South Africa") is False
+    assert stage._is_person_name("Real Madrid") is False
+    assert stage._is_person_name("Manchester United") is False
+    assert stage._is_person_name("Hagley Oval") is False
+    # Initials + surname ARE valid people
+    assert stage._is_person_name("KL Rahul") is True
+    assert stage._is_person_name("Devdutt Padikkal") is True
+
+
+def test_queries_avoid_split_names_and_filler_words():
+    stage = MediaPipelineStage(MagicMock(spec=DatabaseManager))
+    beat = ScriptBeat(
+        beat_id=4,
+        beat_type=BeatType.FACTUAL_BEAT,
+        spoken_text="Overnight, India resumed at Hagley Oval with KL Rahul and Devdutt Padikkal batting well.",
+        estimated_duration_seconds=8.0,
+    )
+    queries = stage._build_queries_for_beat(beat, [], SportType.CRICKET)
+
+    assert "KL Rahul cricket" in queries
+    assert "Devdutt Padikkal cricket" in queries
+    assert any("Hagley Oval" in q for q in queries)
+    assert any("India national cricket team" in q for q in queries)
+
+    joined = " | ".join(queries).lower()
+    for bad in ("overnight", "rahul national", "devdutt national", "padikkal national", "rain national"):
+        assert bad not in joined

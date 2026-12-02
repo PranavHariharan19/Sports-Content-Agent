@@ -34,6 +34,43 @@ STOP_WORDS = {
     "just", "also", "even", "only", "in", "on", "at", "to", "for", "of", "by", "an", "a", "and", "or", "but", "not", "it", "its", "as"
 }
 
+COUNTRIES_AND_NATIONS = {
+    "england", "spain", "france", "germany", "italy", "portugal", "brazil", "argentina",
+    "netherlands", "belgium", "croatia", "uruguay", "colombia", "mexico", "usa", "united states",
+    "india", "australia", "new zealand", "pakistan", "south africa", "sri lanka", "west indies",
+    "bangladesh", "afghanistan", "ireland", "zimbabwe", "scotland", "wales", "japan", "south korea",
+    "morocco", "senegal", "nigeria", "canada", "switzerland", "denmark", "sweden", "norway", "austria",
+}
+
+KNOWN_CLUBS_AND_TEAMS = {
+    "real madrid", "barcelona", "manchester city", "manchester united", "arsenal", "liverpool",
+    "chelsea", "tottenham", "bayern munich", "psg", "paris saint-germain", "paris saint germain",
+    "inter milan", "ac milan", "juventus", "atletico madrid", "borussia dortmund",
+    "newcastle united", "aston villa", "west ham", "black caps", "mumbai indians",
+    "csk", "rcb", "kkr", "red bull", "red bull racing", "ferrari", "mclaren", "mercedes",
+    "aston martin", "williams", "alpine", "haas", "sauber",
+}
+
+NON_PERSON_PHRASES = COUNTRIES_AND_NATIONS | KNOWN_CLUBS_AND_TEAMS | {
+    "nations league", "uefa nations", "world cup", "premier league",
+    "champions league", "europa league", "grand prix", "formula one",
+    "test series", "test match", "first test", "second test", "final day",
+    "first half", "second half", "extra time", "injury time",
+    "penalty spot", "penalty kick", "red card", "yellow card",
+    "pit stop", "safety car", "wanda metropolitano", "silverstone circuit",
+    "hagley oval", "london stadium", "united kingdom", "saudi arabia",
+    "hong kong", "czech republic", "ivory coast", "new york", "los angeles",
+}
+
+VENUE_SUFFIXES = (
+    "stadium", "metropolitano", "arena", "circuit", "track",
+    "ground", "park", "oval", "field", "course",
+)
+
+VENUE_PATTERN = re.compile(
+    r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+(?:Stadium|Metropolitano|Arena|Circuit|Track|Ground|Park|Oval|Field|Course))\b"
+)
+
 
 class MediaPipelineStage:
     """Orchestrates media retrieval and PIL graphic generation for each script beat."""
@@ -234,14 +271,11 @@ class MediaPipelineStage:
         if len(words) < 2 or len(words) > 3:
             return False
         lower = name.lower()
-        excluded = {
-            "nations league", "uefa nations", "world cup", "premier league",
-            "champions league", "grand prix", "first half", "second half",
-            "extra time", "injury time", "penalty spot", "penalty kick",
-            "red card", "yellow card", "pit stop", "safety car",
-            "wanda metropolitano", "silverstone circuit"
-        }
-        return not any(ex in lower for ex in excluded)
+        if lower in NON_PERSON_PHRASES or any(ex in lower for ex in NON_PERSON_PHRASES):
+            return False
+        if words[-1].lower() in VENUE_SUFFIXES:
+            return False
+        return True
 
     def _extract_people(self, beat: ScriptBeat, cited_facts: List[ExtractedFact]) -> List[str]:
         """Extract athlete and manager names from cited facts and spoken text."""
@@ -253,7 +287,8 @@ class MediaPipelineStage:
                     if cleaned not in found:
                         found.append(cleaned)
 
-        candidates = re.findall(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2}\b", beat.spoken_text)
+        # Match standard "First Last" names as well as initialled names like "KL Rahul" or "MS Dhoni"
+        candidates = re.findall(r"\b(?:[A-Z]{2,3}|[A-Z][a-z]+)(?:\s+[A-Z][a-z]+){1,2}\b", beat.spoken_text)
         for c in candidates:
             cleaned = self._clean_entity(c)
             if cleaned and self._is_person_name(cleaned):
@@ -264,6 +299,49 @@ class MediaPipelineStage:
     def _has_named_person(self, beat: ScriptBeat, cited_facts: List[ExtractedFact]) -> bool:
         """Check if the beat explicitly features a named athlete or coach."""
         return len(self._extract_people(beat, cited_facts)) > 0
+
+    def _extract_venues(self, beat: ScriptBeat, cited_facts: List[ExtractedFact]) -> List[str]:
+        """Extract stadium, ground, or circuit names from spoken text and cited facts."""
+        venues: List[str] = []
+        texts = [beat.spoken_text] + [ent for f in cited_facts for ent in f.normalized_entities]
+        for txt in texts:
+            for m in VENUE_PATTERN.findall(txt):
+                cleaned = self._clean_entity(m)
+                if cleaned and cleaned not in venues:
+                    venues.append(cleaned)
+        return venues
+
+    def _extract_teams_and_places(
+        self,
+        beat: ScriptBeat,
+        cited_facts: List[ExtractedFact],
+        excluded_names: List[str],
+    ) -> List[str]:
+        """Extract verified team, nation, or host-city entities without splitting names or grabbing fillers."""
+        entities: List[str] = []
+        excluded_tokens = {tok.lower() for name in excluded_names for tok in name.split()}
+
+        # 1. Grounded multi-word or single-word non-person entities from cited facts
+        for f in cited_facts:
+            for ent in f.normalized_entities:
+                cleaned = self._clean_entity(ent)
+                if cleaned and not self._is_person_name(cleaned) and cleaned not in excluded_names:
+                    if cleaned not in entities:
+                        entities.append(cleaned)
+
+        # 2. Match known countries/nations/clubs present in spoken text (even for hooks with no citations)
+        spoken_lower = beat.spoken_text.lower()
+        for known in sorted(COUNTRIES_AND_NATIONS | KNOWN_CLUBS_AND_TEAMS, key=len, reverse=True):
+            if re.search(rf"\b{re.escape(known)}\b", spoken_lower):
+                pretty = known.title()
+                if (
+                    pretty.lower() not in {e.lower() for e in entities}
+                    and known not in excluded_tokens
+                    and pretty not in excluded_names
+                ):
+                    entities.append(pretty)
+
+        return entities
 
     def _build_queries_for_beat(
         self, beat: ScriptBeat, cited_facts: List[ExtractedFact], sport
@@ -280,50 +358,54 @@ class MediaPipelineStage:
             if p not in queries:
                 queries.append(p)
 
-        # 2. Venues / Stadiums
-        stadium_match = re.search(
-            r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+(?:Stadium|Metropolitano|Arena|Circuit|Track|Ground|Park))\b",
-            beat.spoken_text,
-        )
-        if stadium_match:
-            venue = self._clean_entity(stadium_match.group(1))
-            if venue:
-                queries.append(f"{venue} stadium")
+        # 2. Venues / Stadiums / Grounds / Circuits
+        venues = self._extract_venues(beat, cited_facts)
+        for venue in venues:
+            q_venue = f"{venue} {sport.value}" if sport.value not in venue.lower() else venue
+            if q_venue not in queries:
+                queries.append(q_venue)
+            if venue not in queries:
                 queries.append(venue)
 
-        # 3. Teams / Nations with sports context
-        teams: List[str] = []
-        for f in cited_facts:
-            for ent in f.normalized_entities:
-                cleaned = self._clean_entity(ent)
-                if cleaned and not self._is_person_name(cleaned):
-                    if cleaned not in teams and cleaned not in queries:
-                        teams.append(cleaned)
-
-        for word in re.findall(r"\b[A-Z][a-z]+\b", beat.spoken_text):
-            cleaned = self._clean_entity(word)
-            if cleaned and len(cleaned) >= 4 and not self._is_person_name(cleaned) and cleaned not in teams:
-                teams.append(cleaned)
-
+        # 3. Teams / Nations / Host Locations with sports context
+        teams = self._extract_teams_and_places(beat, cited_facts, people + venues)
+        is_celebration = (
+            beat.beat_type.value == "hook"
+            or (
+                bool(re.search(r"\b(?:win|won|stun|stunned|victory|champion)\b", beat.spoken_text, re.IGNORECASE))
+                and "without a winner" not in beat.spoken_text.lower()
+            )
+        )
         for t in teams:
-            if beat.beat_type.value in ("hook", "resolution") or "win" in beat.spoken_text.lower() or "stun" in beat.spoken_text.lower():
-                queries.append(f"{t} national {sport.value} team celebration")
-                queries.append(f"{t} {sport.value} celebration")
-            queries.append(f"{t} national {sport.value} team")
-            queries.append(f"{t} {sport.value}")
+            is_nation = t.lower() in COUNTRIES_AND_NATIONS
+            if is_nation:
+                if is_celebration:
+                    queries.append(f"{t} national {sport.value} team celebration")
+                    queries.append(f"{t} {sport.value} celebration")
+                queries.append(f"{t} national {sport.value} team")
+                queries.append(f"{t} {sport.value} team")
+            else:
+                if is_celebration:
+                    queries.append(f"{t} {sport.value} celebration")
+                queries.append(f"{t} {sport.value}")
 
         # 4. Contextual action fallbacks
-        if beat.beat_type.value == "hook" or "goal" in beat.spoken_text.lower() or "stun" in beat.spoken_text.lower():
-            queries.append(f"{sport.value} goal celebration")
+        if beat.beat_type.value == "hook" or any(k in beat.spoken_text.lower() for k in ("goal", "stun", "century", "wickets", "pole")):
+            queries.append(f"{sport.value} match celebration")
             queries.append(f"{sport.value} match action")
         elif "crowd" in beat.spoken_text.lower() or "stadium" in beat.spoken_text.lower() or beat.beat_type.value == "closing":
-            queries.append(f"stadium {sport.value} crowd")
             queries.append(f"{sport.value} stadium atmosphere")
+            queries.append(f"stadium {sport.value} crowd")
         else:
             queries.append(f"{sport.value} match action")
             queries.append(f"{sport.value} action celebration")
 
-        return queries
+        # Preserve order while deduplicating exact query strings
+        deduped: List[str] = []
+        for q in queries:
+            if q not in deduped:
+                deduped.append(q)
+        return deduped
 
     def _is_stat_beat(self, beat: ScriptBeat, cited_facts: List[ExtractedFact]) -> bool:
         """Determine if a beat is best depicted as a dedicated numerical stat card.
