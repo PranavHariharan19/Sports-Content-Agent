@@ -41,6 +41,7 @@ def sample_config(temp_db_path: str, tmp_path: Path) -> RootConfig:
             cache_dir=str(tmp_path / "cache"),
             assets_dir=str(tmp_path / "assets"),
             renders_dir=str(tmp_path / "renders"),
+            published_dir=str(tmp_path / "published"),
         ),
         llm=LLMConfig(
             fallback_order=["mock_primary", "mock_secondary"],

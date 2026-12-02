@@ -26,6 +26,7 @@ ELIGIBLE_RENDER_STATUSES = {
     JobStatus.MEDIA_READY,
     JobStatus.RENDERED,
     JobStatus.VIDEO_APPROVED,
+    JobStatus.PUBLISHED,
 }
 
 ALLOWED_X264_PRESETS = {
@@ -185,7 +186,9 @@ class RenderPipelineStage:
         for idx, seg in enumerate(segments):
             if ken_burns:
                 frames = max(1, int(math.ceil(seg.duration_seconds * fps)))
-                cmd.extend(["-loop", "1", "-t", f"{seg.duration_seconds:.3f}", "-i", seg.image_path])
+                # Feed a single still frame to zoompan so d={frames} produces exact beat duration
+                # (passing -loop 1 would multiply frames * duration and stall on Beat 1).
+                cmd.extend(["-i", seg.image_path])
                 if seg.effect == "zoom_out":
                     z_expr = f"max(1.06-0.06*(on/{frames}),1.0)"
                 elif seg.effect == "subtle_zoom":
@@ -197,13 +200,13 @@ class RenderPipelineStage:
                     f"[{idx}:v]scale=1620:2880:force_original_aspect_ratio=increase,"
                     f"crop=1620:2880,setsar=1,"
                     f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-                    f"d={frames}:s=1080x1920:fps={fps},format=yuv420p[v{idx}]"
+                    f"d={frames}:s=1080x1920:fps={fps},setpts=PTS-STARTPTS,format=yuv420p[v{idx}]"
                 )
             else:
                 cmd.extend(["-loop", "1", "-t", f"{seg.duration_seconds:.3f}", "-i", seg.image_path])
                 chain = (
                     f"[{idx}:v]scale=1080:1920:force_original_aspect_ratio=increase,"
-                    f"crop=1080:1920,setsar=1,fps={fps},format=yuv420p[v{idx}]"
+                    f"crop=1080:1920,setsar=1,fps={fps},setpts=PTS-STARTPTS,format=yuv420p[v{idx}]"
                 )
             filter_chains.append(chain)
             concat_inputs.append(f"[v{idx}]")

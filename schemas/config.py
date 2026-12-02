@@ -17,6 +17,7 @@ class AppConfig(BaseModel):
     cache_dir: str = "data/cache"
     assets_dir: str = "data/assets"
     renders_dir: str = "data/renders"
+    published_dir: str = "published"
 
 
 class ProviderSettings(BaseModel):

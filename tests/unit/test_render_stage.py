@@ -118,9 +118,81 @@ def test_build_ffmpeg_command_options(db_manager: DatabaseManager, tmp_path: Pat
     )
     joined = " ".join(cmd)
     assert "zoompan=" in joined
+    assert "setpts=PTS-STARTPTS" in joined
+    assert "-loop 1" not in joined
     assert "ass='" in joined
     assert "+faststart" in joined
     assert "libx264" in joined
+
+
+async def test_real_ffmpeg_multi_beat_ken_burns_transitions_all_images(
+    db_manager: DatabaseManager, tmp_path: Path
+):
+    """Verify multi-beat Ken Burns render displays distinct beat visuals across timestamps."""
+    import subprocess
+
+    job_id = "render-multibeat-kb"
+    db_manager.create_job(job_id=job_id, sport=SportType.FOOTBALL)
+    db_manager.update_job_status(job_id, JobStatus.MEDIA_READY)
+
+    img1 = tmp_path / "assets" / job_id / "beat_1.jpg"
+    img2 = tmp_path / "assets" / job_id / "beat_2.jpg"
+    _make_sample_jpg(img1, color=(20, 40, 220))   # Distinct blue
+    _make_sample_jpg(img2, color=(220, 30, 30))   # Distinct red
+
+    db_manager.save_media_assets(
+        [
+            MediaAsset(
+                asset_id="kb1",
+                job_id=job_id,
+                beat_id=1,
+                media_type=MediaType.PHOTO,
+                file_path=str(img1),
+                source_provider="wikimedia",
+                headline="Beat 1",
+                caption_text="First beat",
+                start_ms=0,
+                end_ms=500,
+                duration_seconds=0.5,
+            ),
+            MediaAsset(
+                asset_id="kb2",
+                job_id=job_id,
+                beat_id=2,
+                media_type=MediaType.PHOTO,
+                file_path=str(img2),
+                source_provider="wikimedia",
+                headline="Beat 2",
+                caption_text="Second beat",
+                start_ms=500,
+                end_ms=1000,
+                duration_seconds=0.5,
+            ),
+        ]
+    )
+
+    render_dir = tmp_path / "renders" / job_id
+    _make_silent_wav(render_dir / "voice.wav", duration_sec=1.0)
+
+    stage = RenderPipelineStage(db_manager, renders_dir=str(tmp_path / "renders"))
+    result = await stage.render_video_for_job(
+        job_id=job_id,
+        fps=15,
+        burn_subtitles=False,
+        ken_burns=True,
+        preset="ultrafast",
+    )
+
+    ffmpeg = resolve_ffmpeg_exe()
+    f1 = tmp_path / "frame1.png"
+    f2 = tmp_path / "frame2.png"
+    subprocess.run([ffmpeg, "-y", "-ss", "0.2", "-i", result.video_path, "-frames:v", "1", str(f1)], capture_output=True, check=True)
+    subprocess.run([ffmpeg, "-y", "-ss", "0.75", "-i", result.video_path, "-frames:v", "1", str(f2)], capture_output=True, check=True)
+
+    p1 = Image.open(f1).getpixel((540, 960))
+    p2 = Image.open(f2).getpixel((540, 960))
+    assert p1[2] > p1[0] + 80  # Beat 1 frame is blue-dominant
+    assert p2[0] > p2[2] + 80  # Beat 2 frame is red-dominant
 
 
 async def test_real_ffmpeg_render_end_to_end(db_manager: DatabaseManager, tmp_path: Path):

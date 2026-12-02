@@ -32,7 +32,13 @@
           <p class="text-xs text-slate-400">Zero-Cost &bull; Human-in-the-Loop AI Shorts</p>
         </div>
       </div>
-      <div class="flex items-center space-x-4">
+      <div class="flex items-center space-x-3">
+        <div class="flex items-center space-x-2">
+          <label for="jobHistorySelect" class="sr-only">Switch recent job</label>
+          <select id="jobHistorySelect" onchange="if (this.value) loadJobById(this.value)" class="hidden bg-slate-950 border border-slate-700 text-slate-300 text-xs rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-cyan-400">
+            <option value="">Recent Jobs…</option>
+          </select>
+        </div>
         <div id="jobStatusBadge" class="hidden px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
           Job: <span id="activeJobIdText">None</span> &bull; <span id="activeJobStatusText">IDLE</span>
         </div>
@@ -75,6 +81,17 @@
             Approve Script &rarr;
           </button>
         </div>
+      </div>
+
+      <!-- Detected Fact Conflicts Panel -->
+      <div id="conflictsPanel" class="hidden p-4 rounded-xl border border-amber-500/40 bg-amber-950/20 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-amber-300 flex items-center gap-2">
+            <span>⚠️</span> Detected Factual Conflicts
+          </h3>
+          <span class="text-xs text-amber-200/80 font-mono">Select winning verified claim below</span>
+        </div>
+        <div id="conflictsList" class="space-y-2"></div>
       </div>
 
       <!-- Beats List Container -->
@@ -311,6 +328,84 @@
       </div>
     </div>
 
+    <!-- Publishing & MP4 Output Section (Milestone 10) -->
+    <div id="publishSection" class="hidden mb-8 bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between pb-4 border-b border-slate-800 gap-4">
+        <div>
+          <h2 class="text-xl font-bold text-slate-100 flex items-center space-x-2">
+            <span>🚀 Publish Final MP4 &amp; Metadata</span>
+            <span class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono border border-emerald-500/30">Milestone 10</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-1">
+            Save the final MP4 into <code class="text-emerald-300 bg-slate-950 px-1 py-0.5 rounded">published/</code> with grounded title, full description, and story-relevant tags (offline, no OAuth).
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" onclick="loadPublishPanel(currentJobId, true)" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            ↻ Regenerate Metadata
+          </button>
+          <button type="button" id="publishBtn" onclick="publishReleaseBundle()" class="flex items-center space-x-2 px-5 py-2 rounded-xl text-sm font-bold bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-95 transition shadow-lg">
+            <span id="publishIcon">🚀</span>
+            <span id="publishText">Save MP4 to published/</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-7 space-y-4">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="publishTitle" class="block text-xs font-mono text-slate-400">Title (max 100 chars)</label>
+              <button type="button" onclick="copyPublishField('publishTitle', this)" class="text-[11px] text-cyan-400 hover:text-cyan-300 font-mono">Copy</button>
+            </div>
+            <input type="text" id="publishTitle" maxlength="100" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" placeholder="Grounded Shorts title">
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="publishDescription" class="block text-xs font-mono text-slate-400">Description (Full Story, Highlights &amp; Hashtags)</label>
+              <button type="button" onclick="copyPublishField('publishDescription', this)" class="text-[11px] text-cyan-400 hover:text-cyan-300 font-mono">Copy</button>
+            </div>
+            <textarea id="publishDescription" rows="9" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 font-mono leading-relaxed" placeholder="Auto-populated from approved script beats, verified facts, and cited sources"></textarea>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="publishTags" class="block text-xs font-mono text-slate-400">Relevant Tags (comma separated)</label>
+                <button type="button" onclick="copyPublishField('publishTags', this)" class="text-[11px] text-cyan-400 hover:text-cyan-300 font-mono">Copy</button>
+              </div>
+              <input type="text" id="publishTags" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 font-mono" placeholder="India vs New Zealand, Cricket, Test Cricket">
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="publishHashtags" class="block text-xs font-mono text-slate-400">Hashtags (space or comma separated)</label>
+                <button type="button" onclick="copyPublishField('publishHashtags', this)" class="text-[11px] text-cyan-400 hover:text-cyan-300 font-mono">Copy</button>
+              </div>
+              <input type="text" id="publishHashtags" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 font-mono" placeholder="#Cricket #TestCricket #Shorts">
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 space-y-4">
+          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Verification Audit Summary</div>
+            <p id="publishAuditSummary" class="text-xs text-slate-400 font-mono leading-relaxed">Waiting for Checkpoint 3 approval…</p>
+          </div>
+
+          <div id="publishResultContainer" class="hidden p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/40 space-y-3">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-emerald-300">✓ Saved to published/ (PUBLISHED)</span>
+              <span id="publishMp4SizeText" class="font-mono text-slate-300">0 MB</span>
+            </div>
+            <div id="publishMp4PathText" class="text-[11px] font-mono text-emerald-200 break-all bg-slate-950/80 p-2 rounded border border-slate-800"></div>
+            <a id="downloadPublishedMp4Btn" href="#" download class="w-full flex items-center justify-center space-x-2 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition shadow">
+              <span>⬇️</span>
+              <span>Download Published MP4</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Controls Bar -->
     <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 mb-8 shadow-xl">
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -428,6 +523,8 @@
       document.getElementById('checkpointStatusBadge').textContent = 'STATUS: TOPIC_CHOSEN';
 
       document.getElementById('scriptReviewSection').classList.add('hidden');
+      document.getElementById('conflictsPanel').classList.add('hidden');
+      document.getElementById('conflictsList').innerHTML = '';
       document.getElementById('scriptBeatsList').innerHTML = '';
       document.getElementById('scriptDuration').textContent = '0s';
       document.getElementById('scriptWords').textContent = '0';
@@ -482,6 +579,21 @@
         approveVideoBtn.disabled = false;
         approveVideoBtn.textContent = 'Checkpoint 3: Approve Video →';
         approveVideoBtn.className = 'px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 active:scale-95 transition shadow-lg disabled:opacity-50 disabled:cursor-default';
+      }
+
+      document.getElementById('publishSection').classList.add('hidden');
+      document.getElementById('publishResultContainer').classList.add('hidden');
+      document.getElementById('publishTitle').value = '';
+      document.getElementById('publishDescription').value = '';
+      document.getElementById('publishTags').value = '';
+      document.getElementById('publishHashtags').value = '';
+      document.getElementById('publishAuditSummary').textContent = 'Waiting for Checkpoint 3 approval…';
+      document.getElementById('publishMp4PathText').textContent = '';
+      const publishBtn = document.getElementById('publishBtn');
+      if (publishBtn) {
+        publishBtn.disabled = false;
+        document.getElementById('publishIcon').textContent = '🚀';
+        document.getElementById('publishText').textContent = 'Save MP4 to published/';
       }
     }
 
@@ -630,6 +742,12 @@
     async function generateVoiceAndCaptions() {
       if (!currentJobId) {
         alert("No active job found.");
+        return;
+      }
+      if (
+        currentMediaAssets.length > 0 &&
+        !confirm("Regenerating voiceover changes beat timestamps. Existing beat visuals may need to be regenerated to stay synced. Continue?")
+      ) {
         return;
       }
       const btn = document.getElementById('generateVoiceBtn');
@@ -881,6 +999,7 @@
         updateJobBadge(currentJobId, 'RENDERED');
         document.getElementById('checkpointStatusBadge').textContent = 'STATUS: RENDERED';
         await loadRenderStatus(currentJobId);
+        await refreshJobHistory(currentJobId);
         text.textContent = 'Render Complete ✓';
         icon.className = '';
         icon.textContent = '✓';
@@ -915,8 +1034,224 @@
         document.getElementById('checkpointStatusBadge').textContent = 'STATUS: VIDEO_APPROVED';
         document.getElementById('checkpointTitle').textContent = 'Checkpoint 3 Completed: Video Approved!';
         document.getElementById('selectedTopicTitle').textContent = 'Final MP4 rendered, captioned, and approved for publishing.';
+        await loadPublishPanel(currentJobId);
+        await refreshJobHistory(currentJobId);
       } catch (err) {
         alert('Video approval failed: ' + err.message);
+      }
+    }
+
+    async function loadConflicts(jobId) {
+      const panel = document.getElementById('conflictsPanel');
+      const list = document.getElementById('conflictsList');
+      try {
+        const res = await fetch(`/api/jobs/${jobId}/conflicts`);
+        if (!res.ok) {
+          panel.classList.add('hidden');
+          return;
+        }
+        const conflicts = await res.json();
+        if (!conflicts || conflicts.length === 0) {
+          panel.classList.add('hidden');
+          return;
+        }
+
+        panel.classList.remove('hidden');
+        list.innerHTML = '';
+        conflicts.forEach(c => {
+          const item = document.createElement('div');
+          item.className = 'p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2 text-xs';
+          const header = `
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-amber-200">${escapeHtml(c.entity_or_topic)}</span>
+              <span class="px-2 py-0.5 rounded font-mono text-[10px] ${c.resolved ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/40' : 'bg-amber-950 text-amber-300 border border-amber-700/40'}">
+                ${c.resolved ? `RESOLVED (${escapeHtml(c.chosen_fact_id)})` : 'UNRESOLVED'}
+              </span>
+            </div>
+          `;
+          item.innerHTML = header;
+
+          const choices = document.createElement('div');
+          choices.className = 'flex flex-wrap gap-2';
+          (c.fact_ids || []).forEach((fid, idx) => {
+            const val = (c.conflicting_values && c.conflicting_values[idx]) || fid;
+            const src = (c.sources && c.sources[idx]) || '';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            const isSelected = c.resolved && c.chosen_fact_id === fid;
+            btn.className = isSelected
+              ? 'px-2.5 py-1 rounded bg-emerald-500 text-slate-950 font-bold text-[11px]'
+              : 'px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-[11px]';
+            btn.textContent = `${val}${src ? ` (${src})` : ''}`;
+            btn.addEventListener('click', () => resolveConflict(c.conflict_id, fid));
+            choices.appendChild(btn);
+          });
+          item.appendChild(choices);
+          list.appendChild(item);
+        });
+      } catch (err) {
+        console.warn('Could not load conflicts:', err);
+      }
+    }
+
+    async function resolveConflict(conflictId, chosenFactId) {
+      if (!currentJobId) return;
+      try {
+        const res = await fetch(`/api/jobs/${currentJobId}/resolve-conflict`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ conflict_id: conflictId, chosen_fact_id: chosenFactId })
+        });
+        if (!res.ok) throw new Error(await readErrorMessage(res));
+        await loadConflicts(currentJobId);
+      } catch (err) {
+        alert('Failed to resolve conflict: ' + err.message);
+      }
+    }
+
+    async function copyPublishField(fieldId, btnEl) {
+      const el = document.getElementById(fieldId);
+      if (!el || !el.value) return;
+      try {
+        await navigator.clipboard.writeText(el.value);
+        if (btnEl) {
+          const orig = btnEl.textContent;
+          btnEl.textContent = 'Copied ✓';
+          setTimeout(() => { btnEl.textContent = orig; }, 1500);
+        }
+      } catch (err) {
+        console.warn('Clipboard copy failed:', err);
+      }
+    }
+
+    async function loadPublishPanel(jobId, forceRefresh = false) {
+      if (!jobId) return;
+      const section = document.getElementById('publishSection');
+      const resultContainer = document.getElementById('publishResultContainer');
+      section.classList.remove('hidden');
+
+      try {
+        const metaUrl = `/api/jobs/${jobId}/publish-metadata${forceRefresh ? '?refresh=true' : ''}`;
+        const metaRes = await fetch(metaUrl);
+        if (metaRes.ok) {
+          const meta = await metaRes.json();
+          document.getElementById('publishTitle').value = meta.title || '';
+          document.getElementById('publishDescription').value = meta.description || '';
+          document.getElementById('publishTags').value = (meta.tags || []).join(', ');
+          document.getElementById('publishHashtags').value = (meta.hashtags || []).join(' ');
+          document.getElementById('publishAuditSummary').textContent = meta.audit_summary || '';
+        }
+
+        const pubRes = await fetch(`/api/jobs/${jobId}/publish`);
+        if (pubRes.ok) {
+          const pubData = await pubRes.json();
+          renderPublishSuccess(pubData);
+        } else {
+          resultContainer.classList.add('hidden');
+        }
+      } catch (err) {
+        console.warn('Could not load publish metadata:', err);
+      }
+    }
+
+    function renderPublishSuccess(pubData) {
+      const resultContainer = document.getElementById('publishResultContainer');
+      resultContainer.classList.remove('hidden');
+
+      const mb = ((pubData.mp4_size_bytes || 0) / (1024 * 1024)).toFixed(2);
+      document.getElementById('publishMp4SizeText').textContent = `${mb} MB`;
+      document.getElementById('publishMp4PathText').textContent = pubData.mp4_path || '';
+      document.getElementById('downloadPublishedMp4Btn').href = `/api/jobs/${pubData.job_id}/published-video?t=${Date.now()}`;
+      document.getElementById('publishText').textContent = 'Update Published MP4 & Metadata';
+    }
+
+    async function publishReleaseBundle() {
+      if (!currentJobId) {
+        alert("No active job found.");
+        return;
+      }
+      const btn = document.getElementById('publishBtn');
+      const icon = document.getElementById('publishIcon');
+      const text = document.getElementById('publishText');
+
+      btn.disabled = true;
+      icon.textContent = '🌀';
+      icon.className = 'inline-block animate-spin';
+      text.textContent = 'Saving MP4 to published/…';
+
+      try {
+        const rawTags = document.getElementById('publishTags').value || '';
+        const tags = rawTags
+          .split(',')
+          .map(t => t.trim())
+          .filter(Boolean);
+
+        const hashesRaw = document.getElementById('publishHashtags').value || '';
+        const hashtags = hashesRaw
+          .split(/[\s,]+/)
+          .map(t => t.trim())
+          .filter(Boolean);
+
+        const payload = {
+          title: document.getElementById('publishTitle').value.trim() || null,
+          description: document.getElementById('publishDescription').value.trim() || null,
+          tags: tags.length > 0 ? tags : null,
+          hashtags: hashtags.length > 0 ? hashtags : null
+        };
+
+        const res = await fetch(`/api/jobs/${currentJobId}/publish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error(await readErrorMessage(res));
+        const pubData = await res.json();
+
+        renderPublishSuccess(pubData);
+        updateJobBadge(currentJobId, 'PUBLISHED');
+        document.getElementById('checkpointStatusBadge').textContent = 'STATUS: PUBLISHED';
+        document.getElementById('checkpointTitle').textContent = 'Pipeline Completed: Saved to published/!';
+        document.getElementById('selectedTopicTitle').textContent = `MP4 saved at ${pubData.mp4_path} with grounded title, description & tags.`;
+        icon.className = '';
+        icon.textContent = '✓';
+        await refreshJobHistory(currentJobId);
+      } catch (err) {
+        alert('Publish failed: ' + err.message);
+        icon.className = '';
+        icon.textContent = '🚀';
+        text.textContent = 'Save MP4 to published/';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function refreshJobHistory(selectedJobId = null) {
+      const sel = document.getElementById('jobHistorySelect');
+      if (!sel) return null;
+      try {
+        const res = await fetch('/api/jobs?limit=15');
+        if (!res.ok) return null;
+        const jobs = await res.json();
+        if (!jobs || jobs.length === 0) {
+          sel.classList.add('hidden');
+          return null;
+        }
+        sel.innerHTML = '';
+        jobs.forEach(j => {
+          const opt = document.createElement('option');
+          opt.value = j.job_id;
+          opt.textContent = `${j.job_id.slice(0, 8)} • ${String(j.sport).toUpperCase()} • ${j.status}`;
+          sel.appendChild(opt);
+        });
+        const targetId = selectedJobId || currentJobId || jobs[0].job_id;
+        if (Array.from(sel.options).some(o => o.value === targetId)) {
+          sel.value = targetId;
+        }
+        sel.classList.remove('hidden');
+        return jobs[0];
+      } catch (err) {
+        console.warn('Could not refresh job history:', err);
+        return null;
       }
     }
 
@@ -955,6 +1290,8 @@
         nextBtn.classList.add('hidden');
 
         renderScriptReview(currentScript);
+        await loadConflicts(currentJobId);
+        await refreshJobHistory(currentJobId);
       } catch (err) {
         try {
           const jRes = await fetch(`/api/jobs/${currentJobId}`);
@@ -1096,6 +1433,8 @@
         if (!res.ok) throw new Error(await readErrorMessage(res));
         currentScript = await res.json();
         renderScriptReview(currentScript);
+        await loadConflicts(currentJobId);
+        await refreshJobHistory(currentJobId);
       } catch (err) {
         alert('Override failed: ' + err.message);
       }
@@ -1110,6 +1449,8 @@
         if (!res.ok) throw new Error(await readErrorMessage(res));
         currentScript = await res.json();
         renderScriptReview(currentScript);
+        await loadConflicts(currentJobId);
+        await refreshJobHistory(currentJobId);
 
         updateJobBadge(currentJobId, 'SCRIPT_APPROVED');
         document.getElementById('checkpointStatusBadge').textContent = 'STATUS: SCRIPT_APPROVED';
@@ -1156,6 +1497,7 @@
         currentJobId = data.job_id;
         updateJobBadge(currentJobId, 'RANKED');
         renderCandidates(data.candidates);
+        await refreshJobHistory(currentJobId);
       } catch (err) {
         alert('Discovery error: ' + err.message);
       } finally {
@@ -1297,40 +1639,34 @@
         nextBtn.textContent = 'Draft & Verify Script →';
         nextBtn.onclick = () => runSourceAndScriptPipeline(false);
         banner.classList.remove('hidden');
+        await refreshJobHistory(updatedJob.job_id);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } catch (err) {
         alert('Failed to select topic: ' + err.message);
       }
     }
 
-    // Auto-restore latest job state on page load (crash resumption)
-    window.addEventListener('DOMContentLoaded', async () => {
-      const dialog = document.getElementById('mediaModal');
-      if (dialog && !('closedBy' in HTMLDialogElement.prototype)) {
-        const outside = (e) => {
-          const r = dialog.getBoundingClientRect();
-          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-        };
-        let pressedOutside = false;
-        dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
-        dialog.addEventListener('pointerup', (e) => {
-          if (pressedOutside && outside(e)) dialog.close();
-          pressedOutside = false;
-        });
-      }
-
+    async function loadJobById(jobId) {
+      if (!jobId) return;
       try {
-        const res = await fetch('/api/jobs?limit=1');
+        const res = await fetch(`/api/jobs/${jobId}`);
         if (!res.ok) return;
-        const jobs = await res.json();
-        if (!jobs || jobs.length === 0) return;
+        const latest = await res.json();
 
-        const latest = jobs[0];
+        resetWorkflowSections();
+        document.getElementById('candidatesList').innerHTML = '';
+        document.getElementById('candidateCount').textContent = '0';
+        document.getElementById('emptyState').classList.remove('hidden');
+
         currentJobId = latest.job_id;
         if (latest.sport) {
           setSport(latest.sport);
         }
         updateJobBadge(latest.job_id, latest.status);
+        const sel = document.getElementById('jobHistorySelect');
+        if (sel && Array.from(sel.options).some(o => o.value === latest.job_id)) {
+          sel.value = latest.job_id;
+        }
 
         if (latest.status === 'RANKED' || latest.status === 'TOPIC_CHOSEN' || latest.status === 'FACTS_VERIFIED') {
           let chosenTopic = null;
@@ -1385,8 +1721,19 @@
         } else if (['SCRIPT_DRAFTED', 'SCRIPT_APPROVED', 'MEDIA_READY', 'RENDERED', 'VIDEO_APPROVED', 'PUBLISHED'].includes(latest.status)) {
           const banner = document.getElementById('checkpointBanner');
           const isApproved = ['SCRIPT_APPROVED', 'MEDIA_READY', 'RENDERED', 'VIDEO_APPROVED', 'PUBLISHED'].includes(latest.status);
-          document.getElementById('checkpointTitle').textContent = isApproved ? 'Checkpoint 2 Completed: Script Approved!' : 'Checkpoint 2: Script Review & Provenance';
-          document.getElementById('selectedTopicTitle').textContent = isApproved ? 'Script approved. Voiceover & media assets grounded.' : 'Review each sentence and cited evidence quotes below.';
+          const isPublished = latest.status === 'PUBLISHED';
+          const isVideoApproved = latest.status === 'VIDEO_APPROVED';
+
+          if (isPublished) {
+            document.getElementById('checkpointTitle').textContent = 'Pipeline Completed: Release Bundle Exported!';
+            document.getElementById('selectedTopicTitle').textContent = 'All video, caption, metadata, and provenance files packaged cleanly.';
+          } else if (isVideoApproved) {
+            document.getElementById('checkpointTitle').textContent = 'Checkpoint 3 Completed: Video Approved!';
+            document.getElementById('selectedTopicTitle').textContent = 'Final MP4 approved. Ready to package Milestone 10 release bundle.';
+          } else {
+            document.getElementById('checkpointTitle').textContent = isApproved ? 'Checkpoint 2 Completed: Script Approved!' : 'Checkpoint 2: Script Review & Provenance';
+            document.getElementById('selectedTopicTitle').textContent = isApproved ? 'Script approved. Voiceover & media assets grounded.' : 'Review each sentence and cited evidence quotes below.';
+          }
           document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${latest.status}`;
           document.getElementById('nextStageBtn').classList.add('hidden');
           banner.classList.remove('hidden');
@@ -1402,6 +1749,7 @@
           if (scrRes.ok) {
             currentScript = await scrRes.json();
             renderScriptReview(currentScript);
+            await loadConflicts(latest.job_id);
             if (isApproved) {
               const approveBtn = document.getElementById('approveScriptBtn');
               if (approveBtn) {
@@ -1412,6 +1760,9 @@
               await loadVoiceAndCaptions(latest.job_id);
               await loadMediaAssets(latest.job_id);
               await loadRenderStatus(latest.job_id);
+              if (isVideoApproved || isPublished) {
+                await loadPublishPanel(latest.job_id);
+              }
             }
           }
         } else if (latest.status === 'FAILED') {
@@ -1423,7 +1774,29 @@
           banner.classList.remove('hidden');
         }
       } catch (e) {
-        console.warn('Could not auto-restore previous job state:', e);
+        console.warn('Could not load job state:', e);
+      }
+    }
+
+    // Auto-restore latest job state on page load (crash resumption)
+    window.addEventListener('DOMContentLoaded', async () => {
+      const dialog = document.getElementById('mediaModal');
+      if (dialog && !('closedBy' in HTMLDialogElement.prototype)) {
+        const outside = (e) => {
+          const r = dialog.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        let pressedOutside = false;
+        dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+        dialog.addEventListener('pointerup', (e) => {
+          if (pressedOutside && outside(e)) dialog.close();
+          pressedOutside = false;
+        });
+      }
+
+      const latest = await refreshJobHistory();
+      if (latest && latest.job_id) {
+        await loadJobById(latest.job_id);
       }
     });
     let currentModalBeatId = null;
