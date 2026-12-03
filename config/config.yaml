@@ -1,11 +1,15 @@
 app:
-  name: "Sports Shorts Command Center"
+  name: "Sports Content Studio"
   env: "development"
   log_level: "INFO"
   database_path: "data/sports_shorts.db"
   cache_dir: "data/cache"
   assets_dir: "data/assets"
   renders_dir: "data/renders"
+
+brand:
+  channel_name: "Sports Content Studio"
+  tagline: "Football • Cricket • F1 — Fact-Checked Daily Shorts"
 
 llm:
   fallback_order:

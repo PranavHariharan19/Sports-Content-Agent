@@ -4,6 +4,7 @@ from typing import AsyncGenerator, Dict, List, Optional
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.api.discovery import router as discovery_router
@@ -34,19 +35,23 @@ def create_app(config: Optional[RootConfig] = None) -> FastAPI:
 
     templates_dir = Path(__file__).parent / "templates"
     templates = Jinja2Templates(directory=str(templates_dir))
+    static_dir = Path(__file__).parent / "static"
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-        logger.info("Starting Sports Shorts Command Center API")
+        logger.info("Starting %s API", cfg.app.name)
         yield
-        logger.info("Shutting down Sports Shorts Command Center API")
+        logger.info("Shutting down %s API", cfg.app.name)
 
     app = FastAPI(
         title=cfg.app.name,
         version="0.1.0",
-        description="Sports Shorts Command Center - Zero Cost & Human in the Loop",
+        description=f"{cfg.app.name} - Football, Cricket & F1 Grounded AI Shorts",
         lifespan=lifespan,
     )
+
+    if static_dir.is_dir():
+        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
     app.add_middleware(
         CORSMiddleware,

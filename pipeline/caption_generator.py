@@ -125,7 +125,7 @@ class CaptionGenerator:
     def build_ass_header(self) -> str:
         """Construct the ASS script header with vertical 9:16 styles and safe zone margins."""
         header = f"""[Script Info]
-Title: Sports Shorts Command Center Captions
+Title: Sports Content Studio Captions
 ScriptType: v4.00+
 WrapStyle: 0
 ScaledBorderAndShadow: yes

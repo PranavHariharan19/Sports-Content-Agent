@@ -10,7 +10,7 @@ load_dotenv()
 
 
 class AppConfig(BaseModel):
-    name: str = "Sports Shorts Command Center"
+    name: str = "Sports Content Studio"
     env: str = "development"
     log_level: str = "INFO"
     database_path: str = "data/sports_shorts.db"
@@ -18,6 +18,11 @@ class AppConfig(BaseModel):
     assets_dir: str = "data/assets"
     renders_dir: str = "data/renders"
     published_dir: str = "published"
+
+
+class BrandConfig(BaseModel):
+    channel_name: str = "Sports Content Studio"
+    tagline: str = "Football • Cricket • F1 — Fact-Checked Daily Shorts"
 
 
 class ProviderSettings(BaseModel):
@@ -48,6 +53,7 @@ class PipelineConfig(BaseModel):
 
 class RootConfig(BaseModel):
     app: AppConfig = Field(default_factory=AppConfig)
+    brand: BrandConfig = Field(default_factory=BrandConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     pipeline: PipelineConfig = Field(default_factory=PipelineConfig)
 

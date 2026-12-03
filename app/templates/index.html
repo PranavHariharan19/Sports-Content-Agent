@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sports Shorts Command Center</title>
+  <title>Sports Content Studio</title>
+  <link rel="icon" type="image/png" href="/static/brand/logo_avatar.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -121,17 +122,32 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
       <!-- Brand Identity -->
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-volt to-emerald-400 flex items-center justify-center shadow-lg shadow-volt/20 text-slate-950 shrink-0">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+        <div class="w-10 h-10 rounded-xl bg-pitch-well border border-pitch-border flex items-center justify-center shadow-lg shadow-indigoStudio/15 shrink-0 relative overflow-hidden">
+          <svg class="w-7 h-7" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <!-- Football Emerald Arc -->
+            <path d="M8 11C12 5.5 20.5 4 26.5 8" stroke="#10B981" stroke-width="2.6" stroke-linecap="round"/>
+            <!-- Cricket Cyan Arc -->
+            <path d="M29 13C31 19 28 26.5 22 29.5" stroke="#06B6D4" stroke-width="2.6" stroke-linecap="round"/>
+            <!-- F1 Racing Red Arc -->
+            <path d="M16 30.5C9.5 29 5.5 23 6.2 16.5" stroke="#EF4444" stroke-width="2.6" stroke-linecap="round"/>
+            <!-- Central Electric Volt Play Prism -->
+            <polygon points="15,12 24.5,18 15,24" fill="#A3E635"/>
           </svg>
         </div>
         <div>
-          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-100 leading-tight">
-            Sports Shorts Command Center
-          </h1>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-100 leading-tight">
+              Sports Content Studio
+            </h1>
+            <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-pitch-elevated border border-pitch-border text-slate-300">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+              <span>3 SPORTS</span>
+            </span>
+          </div>
           <p class="text-[11px] text-slate-400 font-medium">
-            Zero-Cost &bull; Grounded AI Pipeline &bull; Human-in-the-Loop
+            Football &bull; Cricket &bull; Formula 1 &bull; Grounded AI Shorts
           </p>
         </div>
       </div>
@@ -708,6 +724,25 @@
               </a>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- YouTube Channel Brand Kit Download Strip -->
+      <div class="bg-pitch-card border border-pitch-border rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-3.5">
+          <img src="/static/brand/logo_avatar.png" alt="Sports Content Studio Logo" class="w-12 h-12 rounded-xl border border-pitch-border object-cover bg-pitch-well shrink-0">
+          <div>
+            <h3 class="text-sm font-bold text-slate-100">Channel Brand Kit &mdash; Sports Content Studio</h3>
+            <p class="text-xs text-slate-400">Multi-sport YouTube profile avatar (800&times;800 PNG) &amp; widescreen banner (2560&times;1440 PNG).</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <a href="/static/brand/logo_avatar.png" download="sports_content_studio_logo.png" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-pitch-elevated hover:bg-pitch-hover text-slate-200 border border-pitch-border transition">
+            Download Logo PNG
+          </a>
+          <a href="/static/brand/youtube_banner.png" download="sports_content_studio_banner.png" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-pitch-elevated hover:bg-pitch-hover text-volt border border-pitch-border transition">
+            Download Banner PNG
+          </a>
         </div>
       </div>
 

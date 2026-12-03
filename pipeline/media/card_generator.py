@@ -408,9 +408,9 @@ class MediaCardGenerator:
             width=3,
         )
 
-        # 1. Top Pill Badge
+        # 1. Top Pill Badge (channel name without @handle)
         font_badge = get_font(30, bold=True)
-        badge_text = f"{sport_name}  •  DAILY SHORTS"
+        badge_text = f"{sport_name}  •  SPORTS CONTENT STUDIO"
         badge_bbox = draw.textbbox((0, 0), badge_text, font=font_badge)
         bw = badge_bbox[2] - badge_bbox[0]
         bx = (self.width - bw) // 2
@@ -585,7 +585,7 @@ class MediaCardGenerator:
 
         # 5. Footer inside safe zone
         font_footer = get_font(28, bold=True)
-        footer_text = "NEW SPORTS SHORTS EVERY DAY  •  TURN ON NOTIFICATIONS"
+        footer_text = "SPORTS CONTENT STUDIO  •  LIKE & SUBSCRIBE FOR MORE"
         fbox = draw.textbbox((0, 0), footer_text, font=font_footer)
         draw.text(
             ((self.width - (fbox[2] - fbox[0])) // 2, 1300),

@@ -7,7 +7,8 @@ from schemas.config import RootConfig, load_config
 def test_load_default_config():
     """Verify loading default config/config.yaml."""
     cfg = load_config("config/config.yaml")
-    assert cfg.app.name == "Sports Shorts Command Center"
+    assert cfg.app.name == "Sports Content Studio"
+    assert cfg.brand.channel_name == "Sports Content Studio"
     assert "gemini" in cfg.llm.fallback_order
     assert "groq" in cfg.llm.fallback_order
     assert cfg.llm.providers["gemini"].model == "gemini-3.5-flash-lite"

@@ -32,10 +32,14 @@ def get_sample_rss_data() -> str:
 
 
 def test_dashboard_ui_renders(test_client: TestClient):
-    """Verify that the dashboard HTML page is served correctly."""
+    """Verify that the dashboard HTML page and brand static assets are served correctly."""
     res = test_client.get("/")
     assert res.status_code == 200
-    assert "Sports Shorts Command Center" in res.text
+    assert "Sports Content Studio" in res.text
+    assert "/static/brand/logo_avatar.png" in res.text
+    assert "/static/brand/youtube_banner.png" in res.text
+    assert test_client.get("/static/brand/logo_avatar.png").status_code == 200
+    assert test_client.get("/static/brand/youtube_banner.png").status_code == 200
     assert "Discover Trending Stories" in res.text
     assert "let currentSport = 'football';" in res.text
     assert "let currentSportFilter = 'all';" in res.text
