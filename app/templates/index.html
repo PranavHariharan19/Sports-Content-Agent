@@ -1344,10 +1344,13 @@
           card.addEventListener('click', () => setPreviewMediaBeat(a.beat_id));
 
           const isStat = a.media_type === 'stat_card';
-          const typeBadge = isStat
-            ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
-            : 'bg-volt/20 text-volt border-volt/30';
-          const typeLabel = isStat ? 'Stat Card' : escapeHtml(a.source_provider);
+          const isGraphic = a.media_type === 'graphic';
+          const typeBadge = isGraphic
+            ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+            : (isStat
+              ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+              : 'bg-volt/20 text-volt border-volt/30');
+          const typeLabel = isGraphic ? 'CTA Card' : (isStat ? 'Stat Card' : escapeHtml(a.source_provider));
 
           card.innerHTML = `
             <div class="flex items-center justify-between text-[11px] font-mono">
@@ -1934,13 +1937,17 @@
           `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-pitch-well text-indigoStudio border border-pitch-border">${escapeHtml(fid)}</span>`
         ).join(' ');
 
+        const beatTypeBadge = b.beat_type === 'cta'
+          ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+          : 'bg-pitch-well text-slate-400';
+
         beatCard.className = `p-4 rounded-2xl border ${borderColor} transition space-y-2.5 cursor-pointer`;
         beatCard.innerHTML = `
           <div class="flex items-start justify-between gap-3">
             <div class="flex-1 space-y-1.5">
               <div class="flex items-center flex-wrap gap-1.5">
                 <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-pitch-elevated text-slate-200">Beat #${b.beat_id}</span>
-                <span class="text-[11px] px-2 py-0.5 rounded-md bg-pitch-well text-slate-400 uppercase font-mono">${escapeHtml(b.beat_type)}</span>
+                <span class="text-[11px] px-2 py-0.5 rounded-md ${beatTypeBadge} uppercase font-mono">${escapeHtml(b.beat_type)}</span>
                 <span class="text-[11px] px-2 py-0.5 rounded-md font-mono ${verdictBadge}">${escapeHtml(b.verifier_verdict)}</span>
                 ${b.human_override ? '<span class="text-[11px] px-2 py-0.5 rounded-md bg-indigoStudio/20 text-indigoStudio font-mono border border-indigoStudio/40">OVERRIDDEN</span>' : ''}
                 <span class="text-[11px] font-mono text-slate-500 ml-1">${b.word_count || 0}w</span>

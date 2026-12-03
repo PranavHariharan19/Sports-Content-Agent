@@ -68,11 +68,51 @@ async def test_generate_script_success(db_manager: DatabaseManager):
         facts=facts,
     )
 
-    assert len(script.beats) == 3
+    assert len(script.beats) == 4
     assert script.beats[0].beat_type == BeatType.HOOK
     assert script.beats[1].is_factual is True
+    assert script.beats[-1].beat_type == BeatType.CTA
+    assert script.beats[-1].is_factual is False
+    assert "like" in script.beats[-1].spoken_text.lower()
+    assert "subscribe" in script.beats[-1].spoken_text.lower()
     assert script.total_words > 0
     assert script.estimated_duration_seconds > 0.0
+
+
+@pytest.mark.asyncio
+async def test_generate_script_preserves_existing_like_and_subscribe_cta(db_manager: DatabaseManager):
+    """Verify generator normalizes final beat to CTA without duplicating when both like & subscribe already exist."""
+    script_with_cta = json.dumps({
+        "headline": "Hamilton wins Silverstone",
+        "beats": [
+            {"beat_id": 1, "beat_type": "hook", "spoken_text": "Silverstone erupted!", "is_factual": False, "cited_fact_ids": []},
+            {"beat_id": 2, "beat_type": "factual_beat", "spoken_text": "Hamilton won the 2024 British Grand Prix.", "is_factual": True, "cited_fact_ids": ["f1"]},
+            {"beat_id": 3, "beat_type": "closing", "spoken_text": "Hit like and subscribe for more F1 shorts!", "is_factual": False, "cited_fact_ids": []},
+        ],
+    })
+    router = LLMRouter(
+        config=LLMConfig(fallback_order=["mock"], providers={"mock": ProviderSettings(model="m")}),
+        db=db_manager,
+        custom_providers={"mock": MockLLMProvider(responses=[script_with_cta])},
+    )
+    generator = ScriptGenerator(router)
+    facts = [
+        ExtractedFact(
+            fact_id="f1", job_id="j1", source_id="s1",
+            claim="Hamilton won the 2024 British Grand Prix",
+            evidence_quote="won the 2024 British Grand Prix", source_tier=SourceTier.TIER_1,
+            corroboration_status=CorroborationStatus.VERIFIED,
+        ),
+        ExtractedFact(
+            fact_id="f2", job_id="j1", source_id="s1",
+            claim="Hamilton won a record 9th time at Silverstone",
+            evidence_quote="record 9th time at Silverstone", source_tier=SourceTier.TIER_1,
+            corroboration_status=CorroborationStatus.VERIFIED,
+        ),
+    ]
+    script = await generator.generate_script(job_id="j1", headline="Hamilton wins Silverstone", facts=facts)
+    assert len(script.beats) == 3
+    assert script.beats[-1].beat_type == BeatType.CTA
 
 
 @pytest.mark.asyncio

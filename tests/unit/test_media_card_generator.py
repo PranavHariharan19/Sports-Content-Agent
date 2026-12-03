@@ -72,3 +72,48 @@ def test_fit_to_vertical_9_16_landscape_image(tmp_path: Path):
     assert dest_vertical.exists()
     with Image.open(dest_vertical) as im:
         assert im.size == (CANVAS_WIDTH, CANVAS_HEIGHT)
+
+
+def test_generate_cta_card_dimensions_and_sports(tmp_path: Path):
+    """Verify Like & Subscribe CTA still cards are generated at 1080x1920 for all sports."""
+    gen = MediaCardGenerator()
+
+    for sport in [SportType.FOOTBALL, SportType.CRICKET, SportType.F1]:
+        card_path = tmp_path / f"cta_card_{sport.value}.jpg"
+        out = gen.generate_cta_card(
+            headline=f"Huge {sport.value.upper()} Finish",
+            spoken_text="Enjoyed this update? Hit like and subscribe for daily sports shorts!",
+            sport=sport,
+            output_path=card_path,
+        )
+        assert out.exists()
+        assert out.stat().st_size > 0
+        with Image.open(out) as im:
+            assert im.size == (CANVAS_WIDTH, CANVAS_HEIGHT)
+            assert im.format == "JPEG"
+
+
+def test_generate_cta_animation_frames_changes_over_time(tmp_path: Path):
+    """Verify CTA frame sequence renders exact frame count and visibly animates across states."""
+    from PIL import ImageChops
+
+    gen = MediaCardGenerator()
+    frames_dir = tmp_path / "cta_frames"
+    gen.generate_cta_animation_frames(
+        headline="Arsenal seal dramatic win",
+        spoken_text="Hit like and subscribe!",
+        sport=SportType.FOOTBALL,
+        output_dir=frames_dir,
+        duration_seconds=1.2,
+        fps=10,
+    )
+
+    frame_files = sorted(frames_dir.glob("frame_*.png"))
+    assert len(frame_files) == 12
+    assert frame_files[0].name == "frame_0001.png"
+    assert frame_files[-1].name == "frame_0012.png"
+
+    with Image.open(frame_files[0]) as f0, Image.open(frame_files[6]) as f_mid, Image.open(frame_files[-1]) as f_end:
+        assert f0.size == (CANVAS_WIDTH, CANVAS_HEIGHT)
+        assert ImageChops.difference(f0, f_mid).getbbox() is not None
+        assert ImageChops.difference(f_mid, f_end).getbbox() is not None

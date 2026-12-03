@@ -11,6 +11,7 @@ class BeatType(str, Enum):
     HOOK = "hook"
     FACTUAL_BEAT = "factual_beat"
     CLOSING = "closing"
+    CTA = "cta"
 
 
 class ScriptBeat(BaseModel):

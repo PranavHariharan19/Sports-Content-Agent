@@ -12,6 +12,7 @@ class RenderSegment(BaseModel):
     end_ms: int
     duration_seconds: float
     effect: str = "zoom_in"
+    frames_dir: Optional[str] = None
 
 
 class RenderRequest(BaseModel):

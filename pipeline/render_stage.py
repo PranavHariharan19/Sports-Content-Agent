@@ -15,6 +15,8 @@ from typing import List, Optional, Tuple
 
 from app.logging_config import get_logger
 from pipeline.db import DatabaseManager
+from pipeline.media.card_generator import MediaCardGenerator
+from pipeline.sport_detector import resolve_effective_sport
 from pipeline.state_machine import PipelineStateMachine
 from schemas.common import JobStatus, StageName
 from schemas.media import MediaAsset, MediaType
@@ -78,11 +80,13 @@ class RenderPipelineStage:
         state_machine: Optional[PipelineStateMachine] = None,
         renders_dir: str = "data/renders",
         ffmpeg_exe: Optional[str] = None,
+        card_generator: Optional[MediaCardGenerator] = None,
     ):
         self.db = db
         self.state_machine = state_machine or PipelineStateMachine(db)
         self.renders_dir = Path(renders_dir)
         self._ffmpeg_exe = ffmpeg_exe
+        self.card_generator = card_generator or MediaCardGenerator()
 
     def _get_ffmpeg(self) -> str:
         if not self._ffmpeg_exe:
@@ -137,7 +141,9 @@ class RenderPipelineStage:
                 raise ValueError(f"Media image file missing for beat {asset.beat_id}: {asset.file_path}")
 
             dur = max(0.25, (asset.end_ms - asset.start_ms) / 1000.0 if asset.end_ms > asset.start_ms else asset.duration_seconds)
-            if asset.media_type == MediaType.STAT_CARD:
+            if asset.media_type == MediaType.GRAPHIC or asset.source_provider == "pil_cta_card":
+                effect = "cta_animate"
+            elif asset.media_type == MediaType.STAT_CARD:
                 effect = "subtle_zoom"
             else:
                 effect = "zoom_in" if idx % 2 == 0 else "zoom_out"
@@ -184,14 +190,21 @@ class RenderPipelineStage:
         concat_inputs: List[str] = []
 
         for idx, seg in enumerate(segments):
-            if ken_burns:
+            if seg.effect == "cta_animate" and seg.frames_dir:
+                frame_pattern = str(Path(seg.frames_dir) / "frame_%04d.png")
+                cmd.extend(["-framerate", str(fps), "-i", frame_pattern])
+                chain = (
+                    f"[{idx}:v]scale=1080:1920:force_original_aspect_ratio=increase,"
+                    f"crop=1080:1920,setsar=1,fps={fps},setpts=PTS-STARTPTS,format=yuv420p[v{idx}]"
+                )
+            elif ken_burns:
                 frames = max(1, int(math.ceil(seg.duration_seconds * fps)))
                 # Feed a single still frame to zoompan so d={frames} produces exact beat duration
                 # (passing -loop 1 would multiply frames * duration and stall on Beat 1).
                 cmd.extend(["-i", seg.image_path])
                 if seg.effect == "zoom_out":
                     z_expr = f"max(1.06-0.06*(on/{frames}),1.0)"
-                elif seg.effect == "subtle_zoom":
+                elif seg.effect in ("subtle_zoom", "cta_animate"):
                     z_expr = f"min(1.0+0.03*(on/{frames}),1.03)"
                 else:
                     z_expr = f"min(1.0+0.06*(on/{frames}),1.06)"
@@ -290,20 +303,60 @@ class RenderPipelineStage:
         job_render_dir.mkdir(parents=True, exist_ok=True)
         output_path = job_render_dir / f"short_{job_id}.mp4"
 
+        cta_frames_root = job_render_dir / "cta_frames"
         subtitles_burned = bool(burn_subtitles and ass_path and ass_path.exists())
-        cmd = self.build_ffmpeg_command(
-            segments=segments,
-            audio_path=audio_path,
-            output_path=output_path,
-            ass_path=ass_path,
-            fps=fps,
-            burn_subtitles=subtitles_burned,
-            ken_burns=ken_burns,
-            crf=crf,
-            preset=preset,
-        )
 
-        await asyncio.to_thread(self._run_ffmpeg_sync, cmd)
+        cta_segments = [s for s in segments if s.effect == "cta_animate"]
+        try:
+            if cta_segments:
+                script = self.db.get_script_for_job(job_id)
+                cta_headline = script.headline if script else "Thanks for watching!"
+                assets_by_beat = {a.beat_id: a for a in assets}
+                texts = [cta_headline] + [a.caption_text or "" for a in assets]
+                try:
+                    sources = self.db.get_sources_for_job(job_id) or []
+                    urls = [s.url for s in sources if getattr(s, "url", None)]
+                except Exception:
+                    urls = []
+                effective_sport = resolve_effective_sport(
+                    fallback_sport=job.sport, urls=urls, texts=texts
+                )
+
+                for seg in cta_segments:
+                    beat_dir = cta_frames_root / f"beat_{seg.beat_id}"
+                    asset = assets_by_beat.get(seg.beat_id)
+                    spoken = (asset.caption_text if asset and asset.caption_text else None) or (
+                        "Enjoyed this update? Hit like and subscribe for daily sports shorts!"
+                    )
+                    await asyncio.to_thread(
+                        self.card_generator.generate_cta_animation_frames,
+                        cta_headline,
+                        spoken,
+                        effective_sport,
+                        beat_dir,
+                        seg.duration_seconds,
+                        fps,
+                    )
+                    seg.frames_dir = str(beat_dir)
+
+            cmd = self.build_ffmpeg_command(
+                segments=segments,
+                audio_path=audio_path,
+                output_path=output_path,
+                ass_path=ass_path,
+                fps=fps,
+                burn_subtitles=subtitles_burned,
+                ken_burns=ken_burns,
+                crf=crf,
+                preset=preset,
+            )
+
+            await asyncio.to_thread(self._run_ffmpeg_sync, cmd)
+        finally:
+            if cta_frames_root.exists():
+                shutil.rmtree(cta_frames_root, ignore_errors=True)
+            for seg in cta_segments:
+                seg.frames_dir = None
 
         if not output_path.exists() or output_path.stat().st_size == 0:
             raise RuntimeError(f"Rendered video file was not created or is empty: {output_path}")

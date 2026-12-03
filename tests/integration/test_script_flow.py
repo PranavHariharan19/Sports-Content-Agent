@@ -160,7 +160,10 @@ def test_script_generation_and_approval_flow(test_client: TestClient, db_manager
         data = resp.json()
 
         assert data["job_id"] == job_id
-        assert len(data["beats"]) == 4  # Hook + 2 factual + closing
+        assert len(data["beats"]) == 5  # Hook + 2 factual + closing + CTA
+        assert data["beats"][-1]["beat_type"] == "cta"
+        assert "like" in data["beats"][-1]["spoken_text"].lower()
+        assert "subscribe" in data["beats"][-1]["spoken_text"].lower()
         assert data["total_words"] > 0
         assert data["all_supported"] is True
         assert data["lint_passed"] is True

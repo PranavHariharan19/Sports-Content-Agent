@@ -18,7 +18,7 @@ from pipeline.state_machine import PipelineStateMachine
 from schemas.common import FactType, JobStatus, StageName
 from schemas.facts import ExtractedFact
 from schemas.media import MediaAsset, MediaStageResult, MediaType
-from schemas.script import GeneratedScript, ScriptBeat
+from schemas.script import BeatType, GeneratedScript, ScriptBeat
 from schemas.voice import VoiceStageResult
 
 logger = get_logger(__name__)
@@ -139,10 +139,19 @@ class MediaPipelineStage:
             asset_file = job_assets_dir / f"beat_{beat.beat_id}.jpg"
             cited_facts = [facts_by_id[fid] for fid in beat.cited_fact_ids if fid in facts_by_id]
 
-            # Decide asset type: Stat Card vs Photo
+            # Decide asset type: CTA Card vs Stat Card vs Photo
             is_stat_beat = self._is_stat_beat(beat, cited_facts)
 
-            if is_stat_beat:
+            if beat.beat_type == BeatType.CTA:
+                asset = self._create_cta_card_asset(
+                    job_id=job_id,
+                    beat=beat,
+                    headline=script.headline,
+                    sport=effective_sport,
+                    timing=timing,
+                    output_path=asset_file,
+                )
+            elif is_stat_beat:
                 # Generate PIL Stat Card
                 asset = self._create_stat_card_asset(
                     job_id=job_id,
@@ -452,6 +461,38 @@ class MediaPipelineStage:
         )
         return has_streak_pattern
 
+    def _create_cta_card_asset(
+        self,
+        job_id: str,
+        beat: ScriptBeat,
+        headline: str,
+        sport,
+        timing: Dict[str, float],
+        output_path: Path,
+    ) -> MediaAsset:
+        """Generate a PIL Like & Subscribe CTA still card asset for a CTA beat."""
+        self.card_generator.generate_cta_card(
+            headline=headline,
+            spoken_text=beat.spoken_text,
+            sport=sport,
+            output_path=output_path,
+        )
+        return MediaAsset(
+            asset_id=f"media_{job_id}_beat_{beat.beat_id}",
+            job_id=job_id,
+            beat_id=beat.beat_id,
+            media_type=MediaType.GRAPHIC,
+            file_path=str(output_path),
+            source_provider="pil_cta_card",
+            attribution="Generated Like & Subscribe CTA",
+            headline="Like & Subscribe CTA",
+            caption_text=beat.spoken_text,
+            start_ms=int(timing["start_ms"]),
+            end_ms=int(timing["end_ms"]),
+            duration_seconds=round(timing["duration_seconds"], 2),
+            query_used="like_subscribe_cta",
+        )
+
     def _create_stat_card_asset(
         self,
         job_id: str,
@@ -640,7 +681,16 @@ class MediaPipelineStage:
         cited_facts = [facts_by_id[fid] for fid in target_beat.cited_fact_ids if fid in facts_by_id]
         effective_sport = self._get_effective_sport(job_id, job.sport, script, facts)
 
-        if media_type == "stat_card":
+        if media_type == "graphic":
+            updated_asset = self._create_cta_card_asset(
+                job_id=job_id,
+                beat=target_beat,
+                headline=script.headline,
+                sport=effective_sport,
+                timing=timing,
+                output_path=output_path,
+            )
+        elif media_type == "stat_card":
             val = stat_value.strip() if stat_value and stat_value.strip() else "KEY STAT"
             lbl = stat_label.strip() if stat_label and stat_label.strip() else "OFFICIAL RECORD"
             dtl = detail_text.strip() if detail_text and detail_text.strip() else target_beat.spoken_text

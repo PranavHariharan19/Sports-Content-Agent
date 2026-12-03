@@ -261,3 +261,108 @@ async def test_real_ffmpeg_render_end_to_end(db_manager: DatabaseManager, tmp_pa
     assert approved.is_approved is True
     assert approved.approved_at is not None
     assert db_manager.get_job(job_id).status == JobStatus.VIDEO_APPROVED
+
+
+def test_build_ffmpeg_command_uses_cta_frame_sequence(db_manager: DatabaseManager, tmp_path: Path):
+    """Verify MediaType.GRAPHIC assigns cta_animate and feeds PNG frame pattern to FFmpeg."""
+    from schemas.render import RenderSegment
+
+    stage = RenderPipelineStage(db_manager, renders_dir=str(tmp_path / "renders"))
+    img1 = tmp_path / "beat_1.jpg"
+    cta_img = tmp_path / "beat_2.jpg"
+    _make_sample_jpg(img1)
+    _make_sample_jpg(cta_img)
+    audio = tmp_path / "renders" / "job_cta" / "voice.wav"
+    _make_silent_wav(audio, 1.0)
+
+    segments, _ = stage._build_segments(
+        [
+            MediaAsset(
+                asset_id="a1", job_id="job_cta", beat_id=1, media_type=MediaType.PHOTO,
+                file_path=str(img1), source_provider="wikimedia", headline="H1", caption_text="C1",
+                start_ms=0, end_ms=500, duration_seconds=0.5,
+            ),
+            MediaAsset(
+                asset_id="a2", job_id="job_cta", beat_id=2, media_type=MediaType.GRAPHIC,
+                file_path=str(cta_img), source_provider="pil_cta_card", headline="Like & Subscribe CTA",
+                caption_text="Hit like and subscribe!", start_ms=500, end_ms=1000, duration_seconds=0.5,
+            ),
+        ],
+        voice_duration=1.0,
+    )
+    assert segments[1].effect == "cta_animate"
+
+    frames_dir = tmp_path / "cta_frames"
+    frames_dir.mkdir()
+    segments[1].frames_dir = str(frames_dir)
+
+    cmd = stage.build_ffmpeg_command(
+        segments=segments,
+        audio_path=audio,
+        output_path=tmp_path / "out.mp4",
+        fps=24,
+        burn_subtitles=False,
+        ken_burns=True,
+    )
+    cmd_str = " ".join(cmd)
+    assert "-framerate 24" in cmd_str
+    assert "frame_%04d.png" in cmd_str
+
+
+@pytest.mark.asyncio
+async def test_render_video_real_ffmpeg_with_animated_cta(db_manager: DatabaseManager, tmp_path: Path):
+    """End-to-end FFmpeg render mixing PHOTO beat + animated Like & Subscribe CTA sequence and cleaning temp frames."""
+    import subprocess
+    from PIL import ImageChops
+
+    job_id = "render-cta-01"
+    db_manager.create_job(job_id=job_id, sport=SportType.F1)
+    db_manager.update_job_status(job_id, JobStatus.MEDIA_READY)
+
+    img1 = tmp_path / "assets" / job_id / "beat_1.jpg"
+    cta_img = tmp_path / "assets" / job_id / "beat_2.jpg"
+    _make_sample_jpg(img1, color=(20, 40, 90))
+    _make_sample_jpg(cta_img, color=(40, 10, 20))
+
+    db_manager.save_media_assets([
+        MediaAsset(
+            asset_id="m1", job_id=job_id, beat_id=1, media_type=MediaType.PHOTO,
+            file_path=str(img1), source_provider="wikimedia", headline="Race action",
+            caption_text="Verstappen takes pole.", start_ms=0, end_ms=400, duration_seconds=0.4,
+        ),
+        MediaAsset(
+            asset_id="m2", job_id=job_id, beat_id=2, media_type=MediaType.GRAPHIC,
+            file_path=str(cta_img), source_provider="pil_cta_card", headline="Like & Subscribe CTA",
+            caption_text="Hit like and subscribe for daily F1 shorts!", start_ms=400, end_ms=1400, duration_seconds=1.0,
+        ),
+    ])
+
+    render_dir = tmp_path / "renders" / job_id
+    _make_silent_wav(render_dir / "voice.wav", duration_sec=1.4)
+    _make_ass_file(render_dir / f"captions_{job_id}.ass")
+
+    stage = RenderPipelineStage(db_manager, renders_dir=str(tmp_path / "renders"))
+    result = await stage.render_video_for_job(
+        job_id=job_id,
+        fps=15,
+        burn_subtitles=True,
+        ken_burns=False,
+        preset="ultrafast",
+    )
+
+    out_file = Path(result.video_path)
+    assert out_file.exists()
+    assert result.file_size_bytes > 2000
+    assert result.segments_count == 2
+    assert result.segments[1].effect == "cta_animate"
+    assert result.segments[1].frames_dir is None
+    assert not (render_dir / "cta_frames").exists()
+
+    # Extract two frames inside CTA window (t=0.5s vs t=1.25s) to prove animated pixels change in the final MP4
+    ffmpeg = resolve_ffmpeg_exe()
+    f_early = tmp_path / "cta_early.png"
+    f_late = tmp_path / "cta_late.png"
+    subprocess.run([ffmpeg, "-y", "-ss", "0.50", "-i", str(out_file), "-frames:v", "1", str(f_early)], check=True, capture_output=True)
+    subprocess.run([ffmpeg, "-y", "-ss", "1.25", "-i", str(out_file), "-frames:v", "1", str(f_late)], check=True, capture_output=True)
+    with Image.open(f_early) as im1, Image.open(f_late) as im2:
+        assert ImageChops.difference(im1, im2).getbbox() is not None

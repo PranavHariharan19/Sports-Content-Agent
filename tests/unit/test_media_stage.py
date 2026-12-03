@@ -398,3 +398,45 @@ async def test_orphan_media_rows_and_files_removed_on_regeneration(db_manager: D
     assert res.total_assets == 2
     assert [a.beat_id for a in db_manager.get_media_assets_for_job("j_orphan")] == [1, 2]
     assert not stale_img.exists()
+
+
+@pytest.mark.asyncio
+async def test_cta_beat_routes_to_pil_cta_card_graphic(db_manager: DatabaseManager, tmp_path: Path):
+    """Verify BeatType.CTA deterministically generates a MediaType.GRAPHIC pil_cta_card without photo search."""
+    from PIL import Image
+    from schemas.common import JobStatus
+
+    db_manager.create_job("j_cta", SportType.FOOTBALL)
+    db_manager.update_job_status("j_cta", JobStatus.SCRIPT_APPROVED)
+    db_manager.save_script(GeneratedScript(
+        script_id="s_cta",
+        job_id="j_cta",
+        headline="Madrid triumph at Bernabeu",
+        beats=[
+            ScriptBeat(beat_id=1, beat_type=BeatType.HOOK, spoken_text="Real Madrid shocked everyone tonight!"),
+            ScriptBeat(beat_id=2, beat_type=BeatType.CTA, spoken_text="Hit like and subscribe for daily sports shorts!"),
+        ],
+        is_approved=True,
+    ))
+
+    queried_terms = []
+    mock_fetcher = MagicMock()
+
+    async def fake_search(query, output_path, sport, prefer_provider=None, exclude_attributions=None):
+        queried_terms.append(query)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (1080, 1920), (20, 40, 80)).save(output_path, "JPEG")
+        return ("wikimedia", "Wikimedia Commons // Stadium.jpg")
+
+    mock_fetcher.search_and_download = fake_search
+    stage = MediaPipelineStage(db=db_manager, fetcher=mock_fetcher, assets_dir=str(tmp_path))
+    res = await stage.process_media_for_job("j_cta")
+
+    assert res.total_assets == 2
+    assert len(queried_terms) == 1  # Only hook beat fetched a photo
+    cta_asset = next(a for a in res.assets if a.beat_id == 2)
+    assert cta_asset.media_type == MediaType.GRAPHIC
+    assert cta_asset.source_provider == "pil_cta_card"
+    assert Path(cta_asset.file_path).exists()
+    with Image.open(cta_asset.file_path) as im:
+        assert im.size == (1080, 1920)

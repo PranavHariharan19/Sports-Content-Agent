@@ -13,11 +13,13 @@ from schemas.script import BeatType, GeneratedScript, ScriptBeat
 
 logger = get_logger(__name__)
 
+DEFAULT_CTA_TEXT = "Enjoyed this update? Hit like and subscribe for daily sports shorts!"
+
 SYSTEM_PROMPT = """You are a professional sports video scriptwriter producing punchy, factual YouTube Shorts scripts.
 CRITICAL ANTI-HALLUCINATION & STYLE RULES:
 1. Use ONLY the provided verified facts below. NEVER use outside memory or invent any entity, number, date, score, or rumor.
-2. Structure: Hook (first 2 seconds) -> 3-5 factual beats -> Closing line.
-3. Word count: 80 to 120 words total (target: 30-45 seconds at ~2.5 words/sec).
+2. Structure: Hook (first 2 seconds) -> 3-5 factual beats -> Closing line. (A like-and-subscribe CTA beat is appended automatically afterwards, so do NOT write your own subscribe line.)
+3. Word count: 75 to 110 editorial words total (so with the short CTA, the full short stays 80 to 120 words / ~30-45 seconds).
 4. Every beat making a factual claim MUST set is_factual=true and cite its backing fact_ids in cited_fact_ids.
 5. NATURAL YOUTUBE SHORTS NARRATION: Write engaging, punchy, broadcast-style spoken narration. DO NOT cite web domains or news outlets in the spoken lines (e.g. NEVER say 'According to skysports.com', 'as reported by bbc.co.uk', or recite outlet URLs). State match events, scores, quotes, and action directly and excitingly.
 6. HEDGING: If a fact is marked HEDGED (such as transfer speculation or injury doubts), use natural spoken hedging like 'reports indicate' or 'sources suggest' without reciting web domains.
@@ -146,6 +148,26 @@ class ScriptGenerator:
                 cited_fact_ids=b.get("cited_fact_ids", []),
             )
             beats.append(beat)
+
+        # Ensure every script ends with a dedicated non-factual Like & Subscribe CTA beat
+        has_cta = False
+        for b in beats:
+            lowered = b.spoken_text.lower()
+            if b.beat_type == BeatType.CTA or ("like" in lowered and "subscribe" in lowered and not b.is_factual):
+                b.beat_type = BeatType.CTA
+                b.is_factual = False
+                has_cta = True
+        if not has_cta:
+            next_id = max((b.beat_id for b in beats), default=0) + 1
+            beats.append(
+                ScriptBeat(
+                    beat_id=next_id,
+                    beat_type=BeatType.CTA,
+                    spoken_text=DEFAULT_CTA_TEXT,
+                    is_factual=False,
+                    cited_fact_ids=[],
+                )
+            )
 
         script_id = f"scr_{uuid.uuid4().hex[:10]}"
         return GeneratedScript(

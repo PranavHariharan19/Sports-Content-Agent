@@ -20,6 +20,7 @@ from schemas.common import CorroborationStatus, JobStatus, SportType, StageName
 from schemas.facts import ExtractedFact
 from schemas.publish import PublishMetadata, PublishResult
 from schemas.render import RenderResult
+from schemas.script import BeatType
 
 logger = get_logger(__name__)
 
@@ -207,7 +208,11 @@ class PublishPipelineStage:
         ] or facts
         assets = self.db.get_media_assets_for_job(job_id)
 
-        full_spoken = " ".join(b.spoken_text.strip() for b in script.beats if b.spoken_text.strip())
+        full_spoken = " ".join(
+            b.spoken_text.strip()
+            for b in script.beats
+            if b.spoken_text.strip() and b.beat_type != BeatType.CTA
+        )
         inferred_sport = infer_sport_from_signals(
             urls=[s.url for s in sources],
             texts=[script.headline, full_spoken, *(f.claim for f in usable_facts)],
