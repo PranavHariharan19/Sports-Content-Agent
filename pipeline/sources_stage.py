@@ -96,7 +96,12 @@ class SourcesPipelineStage:
         # Run syndication de-duplication
         deduped_sources = self.deduplicator.deduplicate(sources)
 
-        # Persist all sources in SQLite
+        # Replace any stale prior sources/facts/conflicts for this job on rerun
+        self.db.delete_conflicts_for_job(job_id)
+        self.db.delete_facts_for_job(job_id)
+        self.db.delete_sources_for_job(job_id)
+
+        # Persist fresh sources in SQLite
         for src in deduped_sources:
             self.db.save_source(src)
 

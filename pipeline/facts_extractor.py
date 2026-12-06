@@ -18,6 +18,10 @@ SYSTEM_INSTRUCTION = (
 
 EXTRACTION_PROMPT_TEMPLATE = """Use only the provided text. If the answer is not in it, output nothing for it. Do not use outside knowledge.
 
+STRICT GROUNDING RULES:
+- Every entity, person's first/last name, event/venue name, date, and number in "claim" MUST appear verbatim inside "evidence_quote". Pick a complete sentence for "evidence_quote" rather than a pronoun or fragment.
+- Preserve exact grammatical subjects/objects in clauses (e.g. if the quote says "X finished runner-up to Y", X is the runner-up, NEVER Y).
+
 Extract atomic facts from the provided text into a JSON array of objects with the exact schema:
 [
   {{

@@ -171,6 +171,25 @@ def test_media_generation_and_api_flow(test_client: TestClient, db_manager: Data
     assert resp_img.headers["content-type"] == "image/jpeg"
     assert len(resp_img.content) > 1000
 
+    # 4. POST /api/jobs/{job_id}/media/{beat_id}/replace with CTA card option ("graphic")
+    resp_cta = test_client.post(
+        f"/api/jobs/{job_id}/media/2/replace",
+        json={"media_type": "graphic"},
+    )
+    assert resp_cta.status_code == 200, resp_cta.text
+    cta_data = resp_cta.json()
+    assert cta_data["media_type"] == "graphic"
+    assert cta_data["source_provider"] == "pil_cta_card"
+    with Image.open(cta_data["file_path"]) as im:
+        assert im.size == (1080, 1920)
+
+    # Verify UI modal contains the CTA Card option
+    ui_res = test_client.get("/")
+    assert ui_res.status_code == 200
+    assert 'id="modalTabCta"' in ui_res.text
+    assert "CTA Card" in ui_res.text
+    assert "selectAndRenderCtaCard()" in ui_res.text
+
 
 def test_media_generation_unapproved_script_fails(test_client: TestClient, db_manager: DatabaseManager):
     """Verify that attempting to generate media on an unapproved job fails with 400."""

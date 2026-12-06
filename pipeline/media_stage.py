@@ -681,7 +681,7 @@ class MediaPipelineStage:
         cited_facts = [facts_by_id[fid] for fid in target_beat.cited_fact_ids if fid in facts_by_id]
         effective_sport = self._get_effective_sport(job_id, job.sport, script, facts)
 
-        if media_type == "graphic":
+        if media_type in ("graphic", "cta_card"):
             updated_asset = self._create_cta_card_asset(
                 job_id=job_id,
                 beat=target_beat,

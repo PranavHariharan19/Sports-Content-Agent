@@ -343,6 +343,29 @@ class JolpicaF1Client:
             sport=SportType.F1,
         )
 
+    @staticmethod
+    def race_matches_topic(race_identity_text: str, topic_text: str) -> bool:
+        """Return False if topic names a specific Grand Prix/circuit that conflicts with this race."""
+        context_lower = (topic_text or "").lower()
+        identity_lower = (race_identity_text or "").lower()
+        gp_phrases = re.findall(r"\b([a-z]{3,}(?:\s+[a-z]{3,})?)\s+(?:grand\s+prix|gp)\b", context_lower)
+        known_f1_venues = {
+            "abu dhabi", "yas marina", "qatar", "lusail", "bahrain", "sakhir", "saudi", "jeddah",
+            "australian", "australia", "melbourne", "japanese", "suzuka", "chinese", "shanghai",
+            "miami", "emilia romagna", "imola", "monaco", "canadian", "montreal", "spanish",
+            "barcelona", "austrian", "spielberg", "british", "silverstone", "hungarian", "budapest",
+            "belgian", "spa", "dutch", "zandvoort", "italian", "monza", "azerbaijan", "baku",
+            "singapore", "marina bay", "united states", "austin", "mexico", "sao paulo",
+            "interlagos", "brazilian", "las vegas",
+        }
+        mentioned_locations = {
+            p.strip() for p in gp_phrases if p.strip() not in {"the", "this", "last", "next", "maiden", "first", "final"}
+        } | {loc for loc in known_f1_venues if re.search(rf"\b{re.escape(loc)}\b", context_lower)}
+
+        if mentioned_locations and not any(loc in identity_lower for loc in mentioned_locations):
+            return False
+        return True
+
     async def build_grounding_source(
         self,
         job_id: str,
@@ -369,27 +392,8 @@ class JolpicaF1Client:
         # Guard against cross-Grand-Prix contamination (e.g. Jolpica returning last week's Qatar GP
         # while current news covers this weekend's Abu Dhabi Grand Prix qualifying).
         race_identity_text = f"{race_name} {circuit_name} {locality} {country}".lower()
-        gp_phrases = re.findall(r"\b([a-z]{3,}(?:\s+[a-z]{3,})?)\s+(?:grand\s+prix|gp)\b", context_lower)
-        known_f1_venues = {
-            "abu dhabi", "yas marina", "qatar", "lusail", "bahrain", "sakhir", "saudi", "jeddah",
-            "australian", "australia", "melbourne", "japanese", "suzuka", "chinese", "shanghai",
-            "miami", "emilia romagna", "imola", "monaco", "canadian", "montreal", "spanish",
-            "barcelona", "austrian", "spielberg", "british", "silverstone", "hungarian", "budapest",
-            "belgian", "spa", "dutch", "zandvoort", "italian", "monza", "azerbaijan", "baku",
-            "singapore", "marina bay", "united states", "austin", "mexico", "sao paulo",
-            "interlagos", "brazilian", "las vegas",
-        }
-        mentioned_locations = {
-            p.strip() for p in gp_phrases if p.strip() not in {"the", "this", "last", "next", "maiden", "first", "final"}
-        } | {loc for loc in known_f1_venues if re.search(rf"\b{re.escape(loc)}\b", context_lower)}
-
-        if mentioned_locations and not any(loc in race_identity_text for loc in mentioned_locations):
-            logger.info(
-                "Skipping Jolpica %s (%s) grounding because topic references another GP: %s",
-                race_name,
-                locality,
-                sorted(mentioned_locations),
-            )
+        if not self.race_matches_topic(race_identity_text, context_lower):
+            logger.info("Skipping Jolpica %s (%s) grounding because topic references another GP", race_name, locality)
             return None
 
         top_drivers = {

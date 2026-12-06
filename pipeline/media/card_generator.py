@@ -325,48 +325,6 @@ class MediaCardGenerator:
         ]
         draw.polygon(palm, fill=fill)
 
-    @staticmethod
-    def _draw_bell_icon(
-        draw: ImageDraw.ImageDraw,
-        cx: float,
-        cy: float,
-        scale: float,
-        angle_deg: float,
-        fill: Tuple[int, int, int, int],
-        ring_alpha: int,
-    ) -> None:
-        """Draw a rotated vector notification bell with optional ringing sound arcs."""
-        rad = math.radians(angle_deg)
-        cos_a, sin_a = math.cos(rad), math.sin(rad)
-
-        def rot(px: float, py: float) -> Tuple[float, float]:
-            return (cx + (px * cos_a - py * sin_a) * scale, cy + (px * sin_a + py * cos_a) * scale)
-
-        # Bell body points relative to pivot near top
-        body_pts = [
-            rot(0, -24),
-            rot(15, -18),
-            rot(20, 4),
-            rot(27, 15),
-            rot(-27, 15),
-            rot(-20, 4),
-            rot(-15, -18),
-        ]
-        draw.polygon(body_pts, fill=fill)
-        # Top knob and bottom clapper
-        knob_c = rot(0, -27)
-        r_knob = max(2, 4 * scale)
-        draw.ellipse([knob_c[0] - r_knob, knob_c[1] - r_knob, knob_c[0] + r_knob, knob_c[1] + r_knob], fill=fill)
-        clap_c = rot(0, 21)
-        r_clap = max(3, 6 * scale)
-        draw.ellipse([clap_c[0] - r_clap, clap_c[1] - r_clap, clap_c[0] + r_clap, clap_c[1] + r_clap], fill=fill)
-
-        if ring_alpha > 0:
-            arc_color = (fill[0], fill[1], fill[2], min(255, ring_alpha))
-            r_outer = 38 * scale
-            draw.arc([cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer], start=-35, end=35, fill=arc_color, width=max(2, int(4 * scale)))
-            draw.arc([cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer], start=145, end=215, fill=arc_color, width=max(2, int(4 * scale)))
-
     def _render_cta_frame(
         self,
         headline: str,
@@ -374,224 +332,115 @@ class MediaCardGenerator:
         sport: SportType,
         progress: float,
     ) -> Image.Image:
-        """Render a single 1080x1920 animation frame for the Like & Subscribe CTA beat."""
+        """Render a minimal pure-black 1080x1920 CTA frame with prompt text and Like + Subscribe symbols."""
         p = max(0.0, min(1.0, progress))
-        img = Image.new("RGB", (self.width, self.height), (8, 12, 20))
+        img = Image.new("RGB", (self.width, self.height), (0, 0, 0))
         draw = ImageDraw.Draw(img, "RGBA")
 
-        theme = self._get_sport_theme(sport)
-        bg_top = theme["bg_top"]
-        bg_bottom = theme["bg_bottom"]
-        badge_color = theme["badge_color"]
-        stat_color = theme["stat_color"]
-        sport_name = str(theme["sport_name"])
+        # 1. Clean centered prompt text (kept well above MarginV=420 subtitle zone)
+        font_prompt = get_font(54, bold=True)
+        lines = ["Enjoyed the update?", "Support the channel."]
+        ty = 550
+        for line in lines:
+            bbox = draw.textbbox((0, 0), line, font=font_prompt)
+            lw = bbox[2] - bbox[0]
+            draw.text(((self.width - lw) // 2, ty), line, font=font_prompt, fill=(255, 255, 255, 255))
+            ty += 76
 
-        self._draw_sport_backdrop(draw, bg_top, bg_bottom)
+        # 2. Horizontal row below text: Like symbol (left) + Subscribe symbol (right)
+        row_cy = 855
+        gap = 40
+        like_base_d = 148
+        sub_base_w = 460
+        sub_base_h = 144
 
-        # Ambient radial glow behind the main CTA card (kept clear of bottom subtitle zone y>=1440)
-        glow_cx, glow_cy = self.width // 2, 830
-        for step in range(5, 0, -1):
-            rad = 180 + step * 75
-            alpha = int((6 - step) * 8)
-            draw.ellipse(
-                [glow_cx - rad, glow_cy - rad, glow_cx + rad, glow_cy + rad],
-                fill=(badge_color[0], badge_color[1], badge_color[2], alpha),
-            )
+        total_w = like_base_d + gap + sub_base_w
+        left_x = (self.width - total_w) // 2
+        like_cx = left_x + like_base_d // 2
+        sub_cx = left_x + like_base_d + gap + sub_base_w // 2
 
-        # Main CTA Glass Card (stops at y=1410 to preserve clean space for MarginV=420 ASS subtitles)
-        card_rect = [70, 210, self.width - 70, 1410]
-        draw.rounded_rectangle(card_rect, radius=36, fill=(13, 20, 38, 224))
-        draw.rounded_rectangle(
-            card_rect,
-            radius=36,
-            outline=(badge_color[0], badge_color[1], badge_color[2], 125),
-            width=3,
-        )
+        # Smooth entrance fade/scale at very beginning + clean click animation
+        intro = self._ease_out_back(min(1.0, p / 0.14)) if p < 0.14 else 1.0
 
-        # 1. Top Pill Badge (channel name without @handle)
-        font_badge = get_font(30, bold=True)
-        badge_text = f"{sport_name}  •  SPORTS CONTENT STUDIO"
-        badge_bbox = draw.textbbox((0, 0), badge_text, font=font_badge)
-        bw = badge_bbox[2] - badge_bbox[0]
-        bx = (self.width - bw) // 2
-        by = 268
-        draw.rounded_rectangle(
-            [bx - 28, by - 12, bx + bw + 28, by + (badge_bbox[3] - badge_bbox[1]) + 16],
-            radius=16,
-            fill=(badge_color[0], badge_color[1], badge_color[2], 42),
-            outline=(badge_color[0], badge_color[1], badge_color[2], 180),
-            width=2,
-        )
-        draw.text((bx, by), badge_text, font=font_badge, fill=(badge_color[0], badge_color[1], badge_color[2], 255))
-
-        # 2. Story Context Headline + CTA Heading
-        font_title = get_font(44, bold=True)
-        ctx_lines = wrap_text(headline or "Thanks for watching!", font_title, max_width=840, draw=draw)[:2]
-        ty = 355
-        for line in ctx_lines:
-            lbox = draw.textbbox((0, 0), line, font=font_title)
-            lw = lbox[2] - lbox[0]
-            draw.text(((self.width - lw) // 2, ty), line, font=font_title, fill=(226, 232, 240, 245))
-            ty += 58
-
-        font_sub = get_font(30, bold=False)
-        prompt_line = "ENJOYED THIS BREAKDOWN? SUPPORT THE CHANNEL"
-        pbox = draw.textbbox((0, 0), prompt_line, font=font_sub)
-        draw.text(
-            ((self.width - (pbox[2] - pbox[0])) // 2, 505),
-            prompt_line,
-            font=font_sub,
-            fill=(stat_color[0], stat_color[1], stat_color[2], 235),
-        )
-
-        # 3. Animated LIKE Button Pill (active click around p = 0.16..0.38)
-        like_intro = self._ease_out_back(min(1.0, p / 0.16)) if p < 0.16 else 1.0
-        like_clicked = p >= 0.24
-        like_bounce = 1.0 + (0.14 * math.sin(min(1.0, (p - 0.24) / 0.18) * math.pi) if 0.24 <= p <= 0.42 else 0.0)
-        like_scale = max(0.35, min(1.16, like_intro * like_bounce))
-
-        like_w = int(680 * like_scale)
-        like_h = int(146 * like_scale)
-        like_cx, like_cy = self.width // 2, 690
-        like_rect = [like_cx - like_w // 2, like_cy - like_h // 2, like_cx + like_w // 2, like_cy + like_h // 2]
+        # Like symbol animation (pops and turns blue around p = 0.25)
+        like_clicked = p >= 0.25
+        like_bounce = 1.0 + (0.14 * math.sin(min(1.0, (p - 0.25) / 0.16) * math.pi) if 0.25 <= p <= 0.41 else 0.0)
+        like_scale = max(0.5, min(1.15, intro * like_bounce))
+        like_r = int((like_base_d // 2) * like_scale)
 
         if like_clicked:
-            like_bg = (37, 99, 235, 245)
-            like_outline = (147, 197, 253, 255)
-            like_label = "LIKED!"
+            like_bg = (37, 99, 235, 255)
+            like_border = (96, 165, 250, 255)
             thumb_fill = (255, 255, 255, 255)
-            cuff_fill = (191, 219, 254, 255)
+            cuff_fill = (219, 234, 254, 255)
         else:
-            like_bg = (30, 41, 59, 235)
-            like_outline = (100, 116, 139, 190)
-            like_label = "HIT LIKE"
-            thumb_fill = (203, 213, 225, 240)
-            cuff_fill = (148, 163, 184, 240)
+            like_bg = (24, 24, 27, 255)
+            like_border = (63, 63, 70, 255)
+            thumb_fill = (228, 228, 231, 255)
+            cuff_fill = (161, 161, 170, 255)
 
-        draw.rounded_rectangle(like_rect, radius=30, fill=like_bg, outline=like_outline, width=3)
-        self._draw_thumbs_up_icon(draw, like_cx - int(155 * like_scale), like_cy, 1.35 * like_scale, thumb_fill, cuff_fill)
-
-        font_btn = get_font(max(24, int(52 * min(1.12, like_scale))), bold=True)
-        ltxt_box = draw.textbbox((0, 0), like_label, font=font_btn)
-        draw.text(
-            (like_cx - int(75 * like_scale), like_cy - (ltxt_box[3] - ltxt_box[1]) // 2 - 4),
-            like_label,
-            font=font_btn,
-            fill=(255, 255, 255, 255),
+        draw.ellipse(
+            [like_cx - like_r, row_cy - like_r, like_cx + like_r, row_cy + like_r],
+            fill=like_bg,
+            outline=like_border,
+            width=3,
         )
+        self._draw_thumbs_up_icon(draw, like_cx, row_cy, 1.32 * like_scale, thumb_fill, cuff_fill)
 
-        # Particle burst around Like button immediately after click (0.24 <= p <= 0.46)
-        if 0.24 <= p <= 0.46:
-            burst_t = (p - 0.24) / 0.22
-            burst_alpha = int(255 * (1.0 - burst_t))
-            for k in range(8):
-                ang = (k / 8.0) * 2.0 * math.pi + 0.2
-                dist = 65 + burst_t * 110
-                px = like_cx - 155 + math.cos(ang) * dist
-                py = like_cy + math.sin(ang) * dist * 0.72
-                pr = max(3, int(9 * (1.0 - burst_t * 0.6)))
-                draw.ellipse([px - pr, py - pr, px + pr, py + pr], fill=(250, 204, 21, burst_alpha))
+        # Subscribe symbol animation (presses and switches to Subscribed around p = 0.55)
+        sub_press = 0.93 if 0.50 <= p <= 0.56 else 1.0
+        sub_pop = 1.0 + (0.07 * math.sin(min(1.0, (p - 0.56) / 0.15) * math.pi) if 0.56 < p <= 0.71 else 0.0)
+        sub_scale = max(0.5, min(1.12, intro * sub_press * sub_pop))
 
-        # 4. Animated SUBSCRIBE Button + Ripple Ring (active click around p = 0.50)
-        sub_intro = self._ease_out_back(min(1.0, max(0.0, p - 0.12) / 0.18)) if p < 0.30 else 1.0
-        sub_press = 0.92 if 0.48 <= p <= 0.55 else 1.0
-        sub_pop = 1.0 + (0.09 * math.sin(min(1.0, (p - 0.55) / 0.16) * math.pi) if 0.55 < p <= 0.71 else 0.0)
-        sub_scale = max(0.35, min(1.12, sub_intro * sub_press * sub_pop))
+        sub_w = int(sub_base_w * sub_scale)
+        sub_h = int(sub_base_h * sub_scale)
+        subscribed = p >= 0.55
 
-        sub_w = int(760 * sub_scale)
-        sub_h = int(172 * sub_scale)
-        sub_cx, sub_cy = self.width // 2, 925
-
-        # Ripple wave expanding on Subscribe click
-        if 0.52 <= p <= 0.85:
-            rip_t = (p - 0.52) / 0.33
-            rip_pad = int(rip_t * 110)
-            rip_alpha = int(220 * (1.0 - rip_t))
-            draw.rounded_rectangle(
-                [sub_cx - sub_w // 2 - rip_pad, sub_cy - sub_h // 2 - rip_pad // 2,
-                 sub_cx + sub_w // 2 + rip_pad, sub_cy + sub_h // 2 + rip_pad // 2],
-                radius=38 + rip_pad // 3,
-                outline=(badge_color[0], badge_color[1], badge_color[2], rip_alpha),
-                width=5,
-            )
-
-        subscribed = p >= 0.53
         if subscribed:
-            sub_bg = (22, 163, 74, 245) if sport != SportType.F1 else (30, 41, 59, 250)
-            sub_outline = (badge_color[0], badge_color[1], badge_color[2], 255)
+            sub_bg = (39, 39, 42, 255)
+            sub_outline = (82, 82, 91, 255)
             sub_text = "SUBSCRIBED"
+            tri_box_fill = (255, 255, 255, 235)
+            tri_fill = (39, 39, 42, 255)
         else:
             sub_bg = (220, 38, 38, 255)
-            sub_outline = (254, 202, 202, 230)
+            sub_outline = (239, 68, 68, 255)
             sub_text = "SUBSCRIBE"
+            tri_box_fill = (255, 255, 255, 255)
+            tri_fill = (220, 38, 38, 255)
 
-        sub_rect = [sub_cx - sub_w // 2, sub_cy - sub_h // 2, sub_cx + sub_w // 2, sub_cy + sub_h // 2]
-        draw.rounded_rectangle(sub_rect, radius=34, fill=sub_bg, outline=sub_outline, width=4)
+        sub_rect = [sub_cx - sub_w // 2, row_cy - sub_h // 2, sub_cx + sub_w // 2, row_cy + sub_h // 2]
+        draw.rounded_rectangle(sub_rect, radius=int(26 * sub_scale), fill=sub_bg, outline=sub_outline, width=3)
 
-        # Left white play triangle badge inside Subscribe pill
-        play_x = sub_cx - int(225 * sub_scale)
-        tri_r = int(22 * sub_scale)
+        # Clean play symbol + centered label inside Subscribe pill
+        font_sub_btn = get_font(max(22, int(40 * sub_scale)), bold=True)
+        stxt_box = draw.textbbox((0, 0), sub_text, font=font_sub_btn)
+        stxt_w = stxt_box[2] - stxt_box[0]
+        box_hw, box_hh = int(28 * sub_scale), int(20 * sub_scale)
+        inner_gap = int(18 * sub_scale)
+        group_w = (2 * box_hw) + inner_gap + stxt_w
+        play_x = (sub_cx - group_w // 2) + box_hw
+
         draw.rounded_rectangle(
-            [play_x - int(42 * sub_scale), sub_cy - int(28 * sub_scale),
-             play_x + int(42 * sub_scale), sub_cy + int(28 * sub_scale)],
-            radius=12,
-            fill=(255, 255, 255, 245),
+            [play_x - box_hw, row_cy - box_hh, play_x + box_hw, row_cy + box_hh],
+            radius=max(4, int(8 * sub_scale)),
+            fill=tri_box_fill,
         )
-        tri_fill = (22, 163, 74, 255) if (subscribed and sport != SportType.F1) else (220, 38, 38, 255)
+        tri_r = int(13 * sub_scale)
         draw.polygon(
-            [(play_x - tri_r // 2, sub_cy - tri_r // 2),
-             (play_x - tri_r // 2, sub_cy + tri_r // 2),
-             (play_x + tri_r, sub_cy)],
+            [
+                (play_x - tri_r // 2, row_cy - tri_r // 2 - 2),
+                (play_x - tri_r // 2, row_cy + tri_r // 2 + 2),
+                (play_x + tri_r, row_cy),
+            ],
             fill=tri_fill,
         )
 
-        font_sub_btn = get_font(max(26, int(58 * min(1.10, sub_scale))), bold=True)
-        stxt_box = draw.textbbox((0, 0), sub_text, font=font_sub_btn)
         draw.text(
-            (sub_cx - int(125 * sub_scale), sub_cy - (stxt_box[3] - stxt_box[1]) // 2 - 4),
+            (play_x + box_hw + inner_gap, row_cy - (stxt_box[3] - stxt_box[1]) // 2 - stxt_box[1]),
             sub_text,
             font=font_sub_btn,
             fill=(255, 255, 255, 255),
-        )
-
-        # Animated Bell badge & ringing wave (p >= 0.56)
-        bell_cx, bell_cy = self.width // 2, 1140
-        if p >= 0.56:
-            bell_t = min(1.0, (p - 0.56) / 0.34)
-            swing = 22.0 * math.sin(bell_t * 4.0 * math.pi) * (1.0 - bell_t * 0.7)
-            ring_alpha = int(240 * (1.0 - bell_t * 0.5))
-            bell_fill = (250, 204, 21, 255)
-        else:
-            swing = 0.0
-            ring_alpha = 0
-            bell_fill = (148, 163, 184, 180)
-        self._draw_bell_icon(draw, bell_cx, bell_cy, scale=1.55, angle_deg=swing, fill=bell_fill, ring_alpha=ring_alpha)
-
-        # Animated pointer cursor approaching and clicking Subscribe (0.28 <= p <= 0.62)
-        if 0.28 <= p <= 0.62:
-            cur_t = min(1.0, max(0.0, (p - 0.28) / 0.22))
-            cx_pos = int(sub_cx + 280 - 150 * cur_t)
-            cy_pos = int(1160 - 185 * cur_t)
-            cursor_poly = [
-                (cx_pos, cy_pos),
-                (cx_pos + 38, cy_pos + 22),
-                (cx_pos + 20, cy_pos + 26),
-                (cx_pos + 28, cy_pos + 48),
-                (cx_pos + 16, cy_pos + 52),
-                (cx_pos + 8, cy_pos + 30),
-                (cx_pos - 4, cy_pos + 42),
-            ]
-            draw.polygon(cursor_poly, fill=(255, 255, 255, 245), outline=(15, 23, 42, 255))
-
-        # 5. Footer inside safe zone
-        font_footer = get_font(28, bold=True)
-        footer_text = "SPORTS CONTENT STUDIO  •  LIKE & SUBSCRIBE FOR MORE"
-        fbox = draw.textbbox((0, 0), footer_text, font=font_footer)
-        draw.text(
-            ((self.width - (fbox[2] - fbox[0])) // 2, 1300),
-            footer_text,
-            font=font_footer,
-            fill=(148, 163, 184, 230),
         )
 
         return img

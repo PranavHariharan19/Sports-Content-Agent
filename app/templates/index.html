@@ -778,6 +778,9 @@
       <button type="button" id="modalTabStat" onclick="switchMediaTab('stat_card')" class="px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200">
         Custom Stat Card
       </button>
+      <button type="button" id="modalTabCta" onclick="selectAndRenderCtaCard()" class="px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200">
+        CTA Card
+      </button>
     </div>
 
     <div id="modalPhotoContent" class="space-y-3">
@@ -804,6 +807,17 @@
       <div>
         <label for="modalStatLabel" class="block text-xs font-mono text-slate-400 mb-1">Stat Label / Milestone Title</label>
         <input type="text" id="modalStatLabel" class="w-full bg-pitch-well border border-pitch-border rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-volt" placeholder="e.g. OFFICIAL RECORD">
+      </div>
+    </div>
+
+    <div id="modalCtaContent" class="hidden space-y-3">
+      <div class="p-4 rounded-xl bg-black border border-pitch-border text-center space-y-2">
+        <p class="text-xs font-bold text-white">Enjoyed the update? Support the channel.</p>
+        <div class="flex items-center justify-center gap-3 text-[11px] font-mono">
+          <span class="px-2.5 py-1 rounded-full bg-blue-600/30 border border-blue-400/50 text-blue-200">Like</span>
+          <span class="px-3 py-1 rounded-md bg-rose-600/80 text-white font-bold">SUBSCRIBE</span>
+        </div>
+        <p class="text-[11px] text-slate-400">Minimal black 1080&times;1920 end-card (animated during final MP4 render).</p>
       </div>
     </div>
 
@@ -2645,7 +2659,10 @@
       document.getElementById('modalStatValue').value = asset && asset.media_type === 'stat_card' ? asset.headline : '43 GAMES';
       document.getElementById('modalStatLabel').value = 'OFFICIAL RECORD';
 
-      switchMediaTab(asset && asset.media_type === 'stat_card' ? 'stat_card' : 'photo');
+      const initialTab = asset && asset.media_type === 'graphic'
+        ? 'graphic'
+        : (asset && asset.media_type === 'stat_card' ? 'stat_card' : 'photo');
+      switchMediaTab(initialTab);
       document.getElementById('mediaModal').showModal();
     }
 
@@ -2656,22 +2673,39 @@
 
     function switchMediaTab(tab) {
       currentModalTab = tab;
-      const tabPhoto = document.getElementById('modalTabPhoto');
-      const tabStat = document.getElementById('modalTabStat');
-      const photoContent = document.getElementById('modalPhotoContent');
-      const statContent = document.getElementById('modalStatContent');
+      const tabMap = {
+        photo: {
+          btn: document.getElementById('modalTabPhoto'),
+          panel: document.getElementById('modalPhotoContent'),
+          activeCls: 'px-4 py-2 border-b-2 border-volt text-volt font-bold',
+          applyLabel: 'Apply Visual',
+        },
+        stat_card: {
+          btn: document.getElementById('modalTabStat'),
+          panel: document.getElementById('modalStatContent'),
+          activeCls: 'px-4 py-2 border-b-2 border-amber-400 text-amber-300 font-bold',
+          applyLabel: 'Apply Visual',
+        },
+        graphic: {
+          btn: document.getElementById('modalTabCta'),
+          panel: document.getElementById('modalCtaContent'),
+          activeCls: 'px-4 py-2 border-b-2 border-rose-400 text-rose-300 font-bold',
+          applyLabel: 'Render CTA Card',
+        },
+      };
+      const inactiveCls = 'px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200';
+      Object.entries(tabMap).forEach(([key, cfg]) => {
+        const isActive = key === tab;
+        if (cfg.btn) cfg.btn.className = isActive ? cfg.activeCls : inactiveCls;
+        if (cfg.panel) cfg.panel.classList.toggle('hidden', !isActive);
+      });
+      const applyText = document.getElementById('modalApplyText');
+      if (applyText && tabMap[tab]) applyText.textContent = tabMap[tab].applyLabel;
+    }
 
-      if (tab === 'photo') {
-        tabPhoto.className = 'px-4 py-2 border-b-2 border-volt text-volt font-bold';
-        tabStat.className = 'px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200';
-        photoContent.classList.remove('hidden');
-        statContent.classList.add('hidden');
-      } else {
-        tabStat.className = 'px-4 py-2 border-b-2 border-amber-400 text-amber-300 font-bold';
-        tabPhoto.className = 'px-4 py-2 border-b-2 border-transparent text-slate-400 hover:text-slate-200';
-        statContent.classList.remove('hidden');
-        photoContent.classList.add('hidden');
-      }
+    async function selectAndRenderCtaCard() {
+      switchMediaTab('graphic');
+      await applyReplaceVisual();
     }
 
     async function applyReplaceVisual() {

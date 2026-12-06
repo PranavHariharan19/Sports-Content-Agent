@@ -17,7 +17,7 @@ from schemas.media import MediaAsset, MediaStageResult
 class ReplaceMediaRequest(BaseModel):
     query: Optional[str] = None
     provider: Optional[str] = "all"  # "all", "wikimedia", "pexels", "pixabay"
-    media_type: Optional[str] = "photo"  # "photo" or "stat_card"
+    media_type: Optional[str] = "photo"  # "photo", "stat_card", "graphic", or "cta_card"
     stat_value: Optional[str] = None
     stat_label: Optional[str] = None
     detail_text: Optional[str] = None

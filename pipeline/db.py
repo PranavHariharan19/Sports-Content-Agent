@@ -478,6 +478,21 @@ class DatabaseManager:
         all_sources = self.get_sources_for_job(job_id)
         return [s for s in all_sources if s.is_allowlisted]
 
+    def delete_sources_for_job(self, job_id: str) -> None:
+        """Delete previously fetched sources (and cascaded facts) for a job before re-fetching."""
+        with self.get_connection() as conn:
+            conn.execute("DELETE FROM sources WHERE job_id = ?", (job_id,))
+
+    def delete_facts_for_job(self, job_id: str) -> None:
+        """Delete previously extracted facts for a job before re-running fact extraction."""
+        with self.get_connection() as conn:
+            conn.execute("DELETE FROM facts WHERE job_id = ?", (job_id,))
+
+    def delete_conflicts_for_job(self, job_id: str) -> None:
+        """Delete previously recorded conflicts for a job before re-running corroboration."""
+        with self.get_connection() as conn:
+            conn.execute("DELETE FROM conflicts WHERE job_id = ?", (job_id,))
+
     # --- Fact & Conflict Operations ---
 
     def save_fact(self, fact: ExtractedFact) -> None:

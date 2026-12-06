@@ -1,4 +1,5 @@
 import asyncio
+import re
 from typing import Dict, List, Optional
 
 from app.logging_config import get_logger
@@ -7,6 +8,7 @@ from pipeline.corroboration import CorroborationEngine
 from pipeline.db import DatabaseManager
 from pipeline.evidence_checker import DeterministicEvidenceChecker
 from pipeline.facts_extractor import FactsExtractor
+from pipeline.sports_data import JolpicaF1Client
 from pipeline.state_machine import PipelineStateMachine
 from schemas.common import CorroborationStatus, JobStatus, SourceTier, StageName
 from schemas.config import PipelineConfig
@@ -58,20 +60,46 @@ class FactsPipelineStage:
             raise ValueError(f"No stored sources found for job {job_id}")
 
         sources_by_id: Dict[str, StoredSource] = {s.source_id: s for s in sources}
-        allowlisted_sources = [s for s in sources if s.is_allowlisted]
 
-        # Prioritize substantial non-boilerplate sources: Tier 1 & Tier 2 first, richest word count first
+        chosen_headline = ""
+        for sr in reversed(self.db.get_stage_runs_for_job(job_id)):
+            out = sr.get_output()
+            if "chosen_topic" in out:
+                chosen_headline = out["chosen_topic"].get("primary_headline", "")
+                break
+
+        # Guard against stale mismatched Jolpica GP records lingering from earlier runs
+        allowlisted_sources = [
+            s for s in sources
+            if s.is_allowlisted
+            and not (
+                s.domain == "api.jolpi.ca"
+                and chosen_headline
+                and not JolpicaF1Client.race_matches_topic(f"{s.title or ''} {s.cleaned_text[:200]}", chosen_headline)
+            )
+        ]
+
+        # Prioritize substantial non-boilerplate sources: Tier 1 & Tier 2 first, main topic reports first
         tier_order = {SourceTier.TIER_1: 0, SourceTier.TIER_2: 1, SourceTier.TIER_3: 2, SourceTier.UNKNOWN: 3}
+        headline_tokens = {w for w in re.findall(r"[a-z0-9]{3,}", chosen_headline.lower())}
 
         def _is_nav_junk(src: StoredSource) -> bool:
             txt = (src.cleaned_text or "").lower()
             return ("skip to content" in txt or "(opens in a new tab)" in txt) and src.word_count < 120
 
+        def _title_relevance(src: StoredSource) -> int:
+            if src.word_count < 120 or not headline_tokens:
+                return 0
+            title_tokens = set(re.findall(r"[a-z0-9]{3,}", (src.title or "").lower()))
+            overlap = len(headline_tokens & title_tokens)
+            report_bonus = 2 if any(k in title_tokens for k in ("report", "qualifying", "pole", "result", "highlights")) else 0
+            return overlap + report_bonus
+
         clean_allowlisted = [s for s in allowlisted_sources if not _is_nav_junk(s)] or allowlisted_sources
         substantial = [s for s in clean_allowlisted if s.word_count >= 40] or clean_allowlisted
         sorted_sources = sorted(
             substantial,
-            key=lambda s: (tier_order.get(s.source_tier, 3), 0 if s.word_count >= 120 else 1),
+            key=lambda s: (tier_order.get(s.source_tier, 3), 0 if s.word_count >= 120 else 1, -_title_relevance(s)),
         )
 
         # Select top distinct-domain substantial sources (up to 4) to maximize corroboration
@@ -111,13 +139,15 @@ class FactsPipelineStage:
 
         # 3. Detect Conflicts (Section 6.5)
         conflicts = self.corroboration_engine.detect_conflicts(valid_facts, sources_by_id, job_id)
-        for conflict in conflicts:
-            self.db.save_conflict(conflict)
 
         # 4. Evaluate Corroboration & Trust Tiers (Section 6.4)
         corroborated_facts = self.corroboration_engine.evaluate_corroboration(valid_facts, sources_by_id)
 
-        # 5. Persist all facts into SQLite
+        # 5. Replace prior facts/conflicts for this job and persist fresh records into SQLite
+        self.db.delete_conflicts_for_job(job_id)
+        self.db.delete_facts_for_job(job_id)
+        for conflict in conflicts:
+            self.db.save_conflict(conflict)
         for fact in corroborated_facts:
             self.db.save_fact(fact)
         for fact in discarded_facts:
