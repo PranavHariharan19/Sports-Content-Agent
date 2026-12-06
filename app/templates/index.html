@@ -359,6 +359,7 @@
             <div class="flex items-center gap-2">
               <span class="text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-indigoStudio/15 text-indigoStudio border border-indigoStudio/30">Checkpoint 2</span>
               <h2 class="text-lg font-extrabold text-slate-100">Script Studio &amp; Evidence Provenance</h2>
+              <span id="scriptVerificationBadge" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-pitch-well text-slate-300 border border-pitch-border">UNVERIFIED</span>
             </div>
             <p class="text-xs text-slate-400 mt-1">Click any beat card to inspect its verbatim source quotes and audit trail.</p>
           </div>
@@ -1876,17 +1877,27 @@
         if (!scrRes.ok) throw new Error(await readErrorMessage(scrRes));
         currentScript = await scrRes.json();
 
+        const scriptClean = Boolean(currentScript.all_supported && currentScript.lint_passed);
         updateJobBadge(currentJobId, 'SCRIPT_DRAFTED');
         document.getElementById('checkpointStatusBadge').textContent = 'STATUS: SCRIPT_DRAFTED';
-        document.getElementById('checkpointTitle').textContent = 'Script Generated & Verified';
-        document.getElementById('selectedTopicTitle').textContent = 'Inspect beats & cited facts on the Script Studio page.';
+        document.getElementById('checkpointTitle').textContent = scriptClean
+          ? 'Script Generated & Verified'
+          : 'Script Drafted — Verification Issues Flagged';
+        document.getElementById('selectedTopicTitle').textContent = scriptClean
+          ? 'All beats supported. Inspect beats & cited facts on the Script Studio page.'
+          : 'Unverified or partially supported beats detected. Review flagged beats on Script Studio.';
         nextBtn.classList.add('hidden');
 
         renderScriptReview(currentScript);
         await loadConflicts(currentJobId);
         await refreshJobHistory(currentJobId);
         navigateTo('script');
-        showToast('Script drafted and independently verified.', 'success');
+        showToast(
+          scriptClean
+            ? 'Script drafted and verified — all beats supported.'
+            : 'Script drafted with unverified beats — inspect flagged cards before approving.',
+          scriptClean ? 'success' : 'warning'
+        );
       } catch (err) {
         try {
           const jRes = await fetch(`/api/jobs/${currentJobId}`);
@@ -2021,6 +2032,21 @@
         logList.innerHTML = logs.map(l =>
           `<div class="p-2 rounded-lg bg-pitch-well border border-pitch-border">Beat #${escapeHtml(l.beat_id)} [${escapeHtml(l.action)}]: ${escapeHtml(l.reason)}</div>`
         ).join('');
+      }
+
+      const vBadge = document.getElementById('scriptVerificationBadge');
+      const hasOverrides = (script.override_logs || []).length > 0 || beats.some(b => b.human_override);
+      if (vBadge) {
+        if (issuesCount > 0) {
+          vBadge.textContent = `UNVERIFIED — ${issuesCount} FLAGGED BEAT${issuesCount === 1 ? '' : 'S'}`;
+          vBadge.className = 'text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-md bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        } else if (hasOverrides) {
+          vBadge.textContent = 'HUMAN OVERRIDE APPLIED';
+          vBadge.className = 'text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-md bg-indigoStudio/20 text-indigoStudio border border-indigoStudio/40';
+        } else {
+          vBadge.textContent = 'ALL BEATS VERIFIED';
+          vBadge.className = 'text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        }
       }
 
       const nextStudioBtn = document.getElementById('scriptToStudioBtn');

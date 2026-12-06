@@ -235,3 +235,50 @@ async def test_sources_stage_enriches_with_official_sports_data(
     assert result.sources[0].domain == "api.jolpi.ca"
     assert SourceTrustManager().get_tier("https://api.jolpi.ca/ergast/f1/2026/23/results.json") == SourceTier.TIER_1
     assert SourceTrustManager().get_tier("https://api.football-data.org/v4/matches/1") == SourceTier.TIER_1
+
+
+@pytest.mark.asyncio
+async def test_jolpica_skips_mismatched_grand_prix_event():
+    """Verify Jolpica returns None when /current/last/ is Qatar GP but headline asks about Abu Dhabi GP."""
+    client = JolpicaF1Client()
+    race_payload = {
+        "MRData": {
+            "RaceTable": {
+                "Races": [
+                    {
+                        "season": "2026",
+                        "round": "22",
+                        "raceName": "Qatar Grand Prix",
+                        "date": "2026-11-29",
+                        "Circuit": {
+                            "circuitName": "Lusail International Circuit",
+                            "Location": {"locality": "Lusail", "country": "Qatar"},
+                        },
+                        "Results": [
+                            {
+                                "position": "1",
+                                "Driver": {"givenName": "Andrea Kimi", "familyName": "Antonelli"},
+                                "Constructor": {"name": "Mercedes"},
+                            }
+                        ],
+                    }
+                ]
+            }
+        }
+    }
+
+    async def fake_get(self, url, **kwargs):
+        if "qualifying.json" in url:
+            return MagicMock(status_code=200, json=lambda: {"MRData": {"RaceTable": {"Races": []}}})
+        if "Standings" in url:
+            return MagicMock(status_code=200, json=lambda: {"MRData": {"StandingsTable": {"StandingsLists": []}}})
+        return MagicMock(status_code=200, json=lambda: race_payload)
+
+    with patch("httpx.AsyncClient.get", new=fake_get):
+        src = await client.build_grounding_source(
+            job_id="job_b58_repro",
+            headline="F1 rivals applaud Hadjar's maiden pole position in Abu Dhabi",
+            entities=["Isack Hadjar", "Abu Dhabi Grand Prix"],
+        )
+
+    assert src is None

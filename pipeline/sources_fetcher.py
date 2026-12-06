@@ -76,6 +76,20 @@ class SourceFetcher:
             logger.warning("Network error fetching %s: %s", url, str(e))
         return None
 
+    @staticmethod
+    def _is_navigation_boilerplate(text: str) -> bool:
+        """Detect menu/chrome extracts (e.g. Skip to content / Store / Tickets) lacking article prose."""
+        if not text:
+            return True
+        lower = text.lower()
+        words = text.split()
+        marker_hits = sum(
+            lower.count(m) for m in ("skip to content", "(opens in a new tab)", "sign in", "subscribe", "memorabilia")
+        )
+        if ("skip to content" in lower or marker_hits >= 2) and (len(words) < 120 or text.count(".") < 2):
+            return True
+        return False
+
     def extract_text(self, html_content: str) -> str:
         """Extract clean body text with trafilatura, falling back to BeautifulSoup."""
         if not html_content:
@@ -90,11 +104,11 @@ class SourceFetcher:
             favor_recall=True,
         )
 
-        if extracted and len(extracted.split()) >= 20:
+        if extracted and len(extracted.split()) >= 20 and not self._is_navigation_boilerplate(extracted):
             return extracted.strip()
 
-        # Fallback to BeautifulSoup if trafilatura missed main content
-        logger.debug("Trafilatura returned empty/short text, attempting BeautifulSoup fallback")
+        # Fallback to BeautifulSoup if trafilatura missed main content or returned nav chrome
+        logger.debug("Trafilatura returned empty/short/nav text, attempting BeautifulSoup fallback")
         soup = BeautifulSoup(html_content, "html.parser")
 
         # Strip scripts, styles, navs, footers
@@ -103,7 +117,9 @@ class SourceFetcher:
 
         paragraphs = [p.get_text(separator=" ", strip=True) for p in soup.find_all("p")]
         body_text = "\n\n".join(p for p in paragraphs if len(p.split()) > 5)
-        return body_text.strip()
+        if body_text.strip():
+            return body_text.strip()
+        return extracted.strip() if extracted else ""
 
     async def fetch_and_process_source(
         self,

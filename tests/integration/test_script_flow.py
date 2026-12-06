@@ -324,3 +324,31 @@ def test_force_approve_logs_override_audit_and_edit_updates_totals(test_client: 
         entry.get("beat_id") == 2 and entry.get("action") == "approve_force"
         for entry in approved["override_logs"]
     )
+
+
+def test_script_draft_auto_repairs_partially_supported_beat_on_retry(test_client: TestClient, db_manager: DatabaseManager):
+    """Verify ScriptPipelineStage retries and repairs PARTIALLY_SUPPORTED drafts when LLM retries succeed."""
+    job_id = "job-script-retry-repair"
+    db_manager.create_job(job_id=job_id, sport=SportType.F1)
+    db_manager.update_job_status(job_id, JobStatus.FACTS_VERIFIED)
+    _seed_facts(db_manager, job_id)
+
+    partial_json = json.dumps({"verdict": "PARTIALLY_SUPPORTED", "reason": "Embellished fan reaction not in quote."})
+
+    with patch("llm.router.LLMRouter.generate") as mock_gen:
+        mock_gen.side_effect = [
+            # Attempt 1: generates script with beat 2 failing verifier
+            LLMResponse(text=SAMPLE_SCRIPT_JSON, provider="gemini", model="m"),
+            LLMResponse(text=partial_json, provider="groq", model="m"),
+            LLMResponse(text=VERIFIER_SUPPORTED_JSON, provider="groq", model="m"),
+            # Attempt 2 (auto-repair retry): both beats supported
+            LLMResponse(text=SAMPLE_SCRIPT_JSON, provider="gemini", model="m"),
+            LLMResponse(text=VERIFIER_SUPPORTED_JSON, provider="groq", model="m"),
+            LLMResponse(text=VERIFIER_SUPPORTED_JSON, provider="groq", model="m"),
+        ]
+
+        resp = test_client.post(f"/api/jobs/{job_id}/draft-script")
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["all_supported"] is True
+        assert data["lint_passed"] is True

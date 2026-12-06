@@ -122,3 +122,33 @@ def test_rhetorical_line_with_numbers_fails_lint():
     errors = linter.lint_beat(beat, {}, set())
     assert len(errors) >= 1
     assert any("introduces unauthorized numbers" in e for e in errors)
+
+
+def test_spelled_out_compound_numbers_checked_by_lint():
+    """Verify spelled-out numbers like 'thirty-seven' pass if backed by '37' and fail if ungrounded."""
+    linter = DeterministicScriptLinter()
+    fact = ExtractedFact.create(
+        job_id="j_num", claim="Antonelli set fastest lap on lap 22", source_id="s1",
+        evidence_quote="Fastest lap on lap 22.", source_tier=SourceTier.TIER_1,
+        normalized_entities=["Antonelli"], normalized_value="22",
+    )
+    facts_by_id = {fact.fact_id: fact}
+
+    bad_beat = ScriptBeat(
+        beat_id=1,
+        beat_type=BeatType.FACTUAL_BEAT,
+        spoken_text="Antonelli set the fastest lap on lap thirty-seven.",
+        is_factual=True,
+        cited_fact_ids=[fact.fact_id],
+    )
+    errs = linter.lint_beat(bad_beat, facts_by_id, {"Antonelli"})
+    assert any("Number '37'" in e for e in errs)
+
+    good_beat = ScriptBeat(
+        beat_id=2,
+        beat_type=BeatType.FACTUAL_BEAT,
+        spoken_text="Antonelli set the fastest lap on lap twenty-two.",
+        is_factual=True,
+        cited_fact_ids=[fact.fact_id],
+    )
+    assert linter.lint_beat(good_beat, facts_by_id, {"Antonelli"}) == []

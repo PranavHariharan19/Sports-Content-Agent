@@ -60,28 +60,35 @@ class FactsPipelineStage:
         sources_by_id: Dict[str, StoredSource] = {s.source_id: s for s in sources}
         allowlisted_sources = [s for s in sources if s.is_allowlisted]
 
-        # Prioritize substantial sources: Tier 1 & Tier 2 first, preserving stable order within tiers
+        # Prioritize substantial non-boilerplate sources: Tier 1 & Tier 2 first, richest word count first
         tier_order = {SourceTier.TIER_1: 0, SourceTier.TIER_2: 1, SourceTier.TIER_3: 2, SourceTier.UNKNOWN: 3}
-        substantial = [s for s in allowlisted_sources if s.word_count >= 40] or allowlisted_sources
+
+        def _is_nav_junk(src: StoredSource) -> bool:
+            txt = (src.cleaned_text or "").lower()
+            return ("skip to content" in txt or "(opens in a new tab)" in txt) and src.word_count < 120
+
+        clean_allowlisted = [s for s in allowlisted_sources if not _is_nav_junk(s)] or allowlisted_sources
+        substantial = [s for s in clean_allowlisted if s.word_count >= 40] or clean_allowlisted
         sorted_sources = sorted(
             substantial,
-            key=lambda s: tier_order.get(s.source_tier, 3),
+            key=lambda s: (tier_order.get(s.source_tier, 3), 0 if s.word_count >= 120 else 1),
         )
 
-        # Select top distinct-domain substantial sources to maximize corroboration
+        # Select top distinct-domain substantial sources (up to 4) to maximize corroboration
+        max_extract_sources = 4
         seen_domains = set()
         sources_to_extract: List[StoredSource] = []
         for s in sorted_sources:
             if s.domain not in seen_domains:
                 seen_domains.add(s.domain)
                 sources_to_extract.append(s)
-            if len(sources_to_extract) >= 3:
+            if len(sources_to_extract) >= max_extract_sources:
                 break
-        if len(sources_to_extract) < 3:
+        if len(sources_to_extract) < max_extract_sources:
             for s in sorted_sources:
                 if s not in sources_to_extract:
                     sources_to_extract.append(s)
-                if len(sources_to_extract) >= 3:
+                if len(sources_to_extract) >= max_extract_sources:
                     break
 
         logger.info(

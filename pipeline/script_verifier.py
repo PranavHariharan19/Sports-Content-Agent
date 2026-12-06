@@ -26,8 +26,8 @@ HYPOTHESIS (Spoken Sentence):
 \"{hypothesis}\"
 
 Rules:
-- SUPPORTED: Every fact, number, entity, and event stated in the Hypothesis is directly proven by the Premise.
-- PARTIALLY_SUPPORTED: The core idea is present, but details, numbers, or superlatives are exaggerated or unproven.
+- SUPPORTED: Every fact, number, entity, timeframe, and event detail stated in the Hypothesis is directly proven by the Premise.
+- PARTIALLY_SUPPORTED: The core idea is present, but extra details, unstated reactions (e.g. 'stunning fans'), unstated timelines ('earlier in the weekend'), speculative actions ('charged forward'), or superlatives are added beyond the Premise.
 - UNSUPPORTED: The Premise does not provide evidence for the statement.
 - CONTRADICTED: The Hypothesis directly disagrees with the Premise.
 

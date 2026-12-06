@@ -200,7 +200,7 @@ class FootballDataClient:
         if not relevant:
             context_lower = f"{headline} {' '.join(entities)}".lower()
             matches = await self.fetch_recent_matches(days_back=7)
-            for m in matches:
+            for m in sorted(matches, key=lambda x: x.get("utcDate", ""), reverse=True):
                 if m.get("status") not in ("FINISHED", "IN_PLAY", "PAUSED"):
                     continue
                 home = m.get("homeTeam", {})
@@ -366,6 +366,32 @@ class JolpicaF1Client:
         country = race.get("Circuit", {}).get("Location", {}).get("country", "")
         results = race.get("Results", [])
 
+        # Guard against cross-Grand-Prix contamination (e.g. Jolpica returning last week's Qatar GP
+        # while current news covers this weekend's Abu Dhabi Grand Prix qualifying).
+        race_identity_text = f"{race_name} {circuit_name} {locality} {country}".lower()
+        gp_phrases = re.findall(r"\b([a-z]{3,}(?:\s+[a-z]{3,})?)\s+(?:grand\s+prix|gp)\b", context_lower)
+        known_f1_venues = {
+            "abu dhabi", "yas marina", "qatar", "lusail", "bahrain", "sakhir", "saudi", "jeddah",
+            "australian", "australia", "melbourne", "japanese", "suzuka", "chinese", "shanghai",
+            "miami", "emilia romagna", "imola", "monaco", "canadian", "montreal", "spanish",
+            "barcelona", "austrian", "spielberg", "british", "silverstone", "hungarian", "budapest",
+            "belgian", "spa", "dutch", "zandvoort", "italian", "monza", "azerbaijan", "baku",
+            "singapore", "marina bay", "united states", "austin", "mexico", "sao paulo",
+            "interlagos", "brazilian", "las vegas",
+        }
+        mentioned_locations = {
+            p.strip() for p in gp_phrases if p.strip() not in {"the", "this", "last", "next", "maiden", "first", "final"}
+        } | {loc for loc in known_f1_venues if re.search(rf"\b{re.escape(loc)}\b", context_lower)}
+
+        if mentioned_locations and not any(loc in race_identity_text for loc in mentioned_locations):
+            logger.info(
+                "Skipping Jolpica %s (%s) grounding because topic references another GP: %s",
+                race_name,
+                locality,
+                sorted(mentioned_locations),
+            )
+            return None
+
         top_drivers = {
             (r.get("Driver", {}).get("familyName") or "").lower()
             for r in results[:5]
@@ -405,7 +431,7 @@ class JolpicaF1Client:
                 podium_parts.append(f"P{r.get('position')}: {name} for {team}{time_txt}")
             winner_laps = results[0].get("laps")
             laps_txt = f" over {winner_laps} laps" if winner_laps else ""
-            lines.append(f"Race Podium{laps_txt}: " + "; ".join(podium_parts) + ".")
+            lines.append(f"Race Podium for the {season} {race_name}{laps_txt}: " + "; ".join(podium_parts) + ".")
 
             # Fastest lap
             fastest = next((r for r in results if r.get("FastestLap", {}).get("rank") == "1"), None)
@@ -416,7 +442,9 @@ class JolpicaF1Client:
                 fl_time = fl.get("Time", {}).get("time", "")
                 fl_lap = fl.get("lap", "")
                 if fl_time:
-                    lines.append(f"Fastest lap was set by {f_name} on lap {fl_lap} with a time of {fl_time}.")
+                    lines.append(
+                        f"Fastest lap in the {season} {race_name} was set by {f_name} on lap {fl_lap} with a time of {fl_time}."
+                    )
 
         # Pole position from qualifying
         if quali and quali.get("QualifyingResults"):
@@ -426,7 +454,9 @@ class JolpicaF1Client:
             p_team = pole.get("Constructor", {}).get("name", "")
             q3_time = pole.get("Q3") or pole.get("Q2") or pole.get("Q1") or ""
             q_txt = f" with {q3_time}" if q3_time else ""
-            lines.append(f"Qualifying pole position was taken by {p_name} ({p_team}){q_txt}.")
+            lines.append(
+                f"Qualifying pole position was taken by {p_name} ({p_team}){q_txt} for the {season} {race_name}."
+            )
 
         # Championship standings
         if d_standings:

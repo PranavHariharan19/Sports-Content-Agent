@@ -62,14 +62,24 @@ class CorroborationEngine:
                 shared_entities = set_ent1.intersection(set_ent2)
 
                 is_same_score = (f1.fact_type == FactType.SCORE and f2.fact_type == FactType.SCORE and bool(shared_entities))
-                if not is_same_score and claim_sim < 0.40:
+                # Check for same-role/slot contradiction (e.g. disjoint drivers claiming pole position)
+                c1_low, c2_low = f1.claim.lower(), f2.claim.lower()
+                is_pole_conflict = (
+                    ("pole position" in c1_low or "maiden pole" in c1_low)
+                    and ("pole position" in c2_low or "maiden pole" in c2_low)
+                    and bool(set_ent1)
+                    and bool(set_ent2)
+                    and not shared_entities
+                )
+                if not is_pole_conflict and not is_same_score and claim_sim < 0.40:
                     continue
 
-                # Check for numerical / score / value disagreement
+                # Check for numerical / score / value disagreement or pole-sitter disagreement
                 val1 = f1.normalized_value or self._extract_key_metric(f1.claim)
                 val2 = f2.normalized_value or self._extract_key_metric(f2.claim)
 
-                if val1 and val2 and val1 != val2 and f1.fact_type == f2.fact_type:
+                has_numeric_conflict = bool(val1 and val2 and val1 != val2 and f1.fact_type == f2.fact_type)
+                if has_numeric_conflict or is_pole_conflict:
                     # Found a conflict
                     f1.is_conflicted = True
                     f2.is_conflicted = True
@@ -79,14 +89,16 @@ class CorroborationEngine:
                     s1 = sources_by_id.get(f1.source_id)
                     s2 = sources_by_id.get(f2.source_id)
                     conflict_id = f"conf_{uuid.uuid4().hex[:8]}"
+                    c_val1 = f1.claim if is_pole_conflict else (val1 or f1.claim)
+                    c_val2 = f2.claim if is_pole_conflict else (val2 or f2.claim)
 
                     conflicts.append(
                         ConflictRecord(
                             conflict_id=conflict_id,
                             job_id=job_id,
-                            entity_or_topic=", ".join(shared_entities) or f1.fact_type.value,
+                            entity_or_topic=", ".join(shared_entities) or ("pole_position" if is_pole_conflict else f1.fact_type.value),
                             fact_ids=[f1.fact_id, f2.fact_id],
-                            conflicting_values=[val1, val2],
+                            conflicting_values=[c_val1, c_val2],
                             sources=[s1.domain if s1 else "Source 1", s2.domain if s2 else "Source 2"],
                             resolved=False,
                         )
@@ -94,8 +106,8 @@ class CorroborationEngine:
                     logger.warning(
                         "Conflict detected for job %s: '%s' vs '%s' (sources: %s vs %s)",
                         job_id,
-                        val1,
-                        val2,
+                        c_val1,
+                        c_val2,
                         s1.domain if s1 else "?",
                         s2.domain if s2 else "?",
                     )

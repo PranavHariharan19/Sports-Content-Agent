@@ -223,3 +223,26 @@ def test_tier3_fact_not_promoted_by_tier1_match():
     facts = engine.evaluate_corroboration([f_t3, f_t1], sources)
     assert facts[0].corroboration_status == CorroborationStatus.UNVERIFIED
     assert facts[1].corroboration_status == CorroborationStatus.VERIFIED
+
+
+def test_conflict_detection_catches_disjoint_pole_sitters():
+    """Two different drivers claiming pole position across sources must trigger a conflict even across fact types."""
+    engine = CorroborationEngine()
+    s1 = StoredSource(source_id="s1", job_id="j1", url="https://autosport.com/1", domain="autosport.com", source_tier=SourceTier.TIER_2, cleaned_text="Hadjar claimed his maiden pole.")
+    s2 = StoredSource(source_id="s2", job_id="j1", url="https://api.jolpi.ca/2", domain="api.jolpi.ca", source_tier=SourceTier.TIER_1, cleaned_text="Russell took pole position.")
+    sources = {"s1": s1, "s2": s2}
+
+    f1 = ExtractedFact.create(
+        job_id="j1", claim="Isack Hadjar claimed his maiden pole at the Abu Dhabi Grand Prix.", source_id="s1",
+        evidence_quote="Hadjar claimed his maiden pole.", source_tier=SourceTier.TIER_2,
+        fact_type=FactType.RECORD, normalized_entities=["Isack Hadjar", "Abu Dhabi Grand Prix"], normalized_value="maiden pole",
+    )
+    f2 = ExtractedFact.create(
+        job_id="j1", claim="George Russell took the qualifying pole position for Mercedes.", source_id="s2",
+        evidence_quote="Russell took pole position.", source_tier=SourceTier.TIER_1,
+        fact_type=FactType.OTHER, normalized_entities=["George Russell", "Mercedes"], normalized_value="1",
+    )
+
+    conflicts = engine.detect_conflicts([f1, f2], sources, "j1")
+    assert len(conflicts) == 1
+    assert f1.is_conflicted is True and f2.is_conflicted is True

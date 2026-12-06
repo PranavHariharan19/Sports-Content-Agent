@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set
 
 from app.logging_config import get_logger
-from llm.router import LLMRouter
+from llm.router import AllProvidersFailedError, LLMRouter
 from pipeline.db import DatabaseManager
 from pipeline.script_generator import ScriptGenerator
 from pipeline.script_linter import DeterministicScriptLinter
@@ -72,36 +72,90 @@ class ScriptPipelineStage:
 
         headline = self._get_headline_for_job(job_id)
 
-        # 1. Generate initial script (Section 6.7)
-        script = await self.generator.generate_script(
-            job_id=job_id,
-            headline=headline,
-            facts=usable_facts,
-        )
+        max_attempts = max(1, int(getattr(self.config, "max_script_retries", 1)))
+        best_script: Optional[GeneratedScript] = None
+        best_issues = 10**9
+        retry_feedback: Optional[str] = None
 
-        # 2. Run deterministic script linter (Section 6.8)
-        script.beats = self.linter.lint_script(
-            beats=script.beats,
-            facts_by_id=facts_by_id,
-            ledger_entities=ledger_entities,
-        )
+        for attempt in range(max_attempts):
+            try:
+                if retry_feedback:
+                    candidate = await self.generator.generate_script(
+                        job_id=job_id,
+                        headline=headline,
+                        facts=usable_facts,
+                        retry_feedback=retry_feedback,
+                    )
+                else:
+                    candidate = await self.generator.generate_script(
+                        job_id=job_id,
+                        headline=headline,
+                        facts=usable_facts,
+                    )
 
-        # 3. Independent verifier pass (Section 6.9)
-        script.beats = await self.verifier.verify_script(
-            beats=script.beats,
-            facts_by_id=facts_by_id,
-        )
-        if getattr(self.verifier, "last_model_used", None):
-            script.verifier_model_used = self.verifier.last_model_used
-        else:
-            script.verifier_model_used = script.model_used
+                # 2. Run deterministic script linter (Section 6.8)
+                candidate.beats = self.linter.lint_script(
+                    beats=candidate.beats,
+                    facts_by_id=facts_by_id,
+                    ledger_entities=ledger_entities,
+                )
 
-        # Update script metadata
-        script.all_supported = all(
-            b.verifier_verdict == VerificationVerdict.SUPPORTED or b.human_override
-            for b in script.beats
-        )
-        script.lint_passed = all(len(b.lint_errors) == 0 or b.human_override for b in script.beats)
+                # 3. Independent verifier pass (Section 6.9)
+                candidate.beats = await self.verifier.verify_script(
+                    beats=candidate.beats,
+                    facts_by_id=facts_by_id,
+                )
+            except (StopIteration, StopAsyncIteration, AllProvidersFailedError) as exc:
+                if best_script is not None:
+                    logger.info(
+                        "Stopping script auto-repair retries for job %s after attempt %d (%s); keeping prior script.",
+                        job_id,
+                        attempt,
+                        type(exc).__name__,
+                    )
+                    break
+                raise
+
+            if getattr(self.verifier, "last_model_used", None):
+                candidate.verifier_model_used = self.verifier.last_model_used
+            else:
+                candidate.verifier_model_used = candidate.model_used
+
+            candidate.all_supported = all(
+                b.verifier_verdict == VerificationVerdict.SUPPORTED or b.human_override
+                for b in candidate.beats
+            )
+            candidate.lint_passed = all(len(b.lint_errors) == 0 or b.human_override for b in candidate.beats)
+
+            issue_lines: List[str] = []
+            for b in candidate.beats:
+                beat_problems: List[str] = []
+                if b.verifier_verdict != VerificationVerdict.SUPPORTED:
+                    beat_problems.append(f"verifier={b.verifier_verdict.value}: {b.verifier_reason}")
+                if b.lint_errors:
+                    beat_problems.append("lint=" + "; ".join(b.lint_errors))
+                if beat_problems:
+                    issue_lines.append(f"- Beat {b.beat_id} (\"{b.spoken_text}\"): " + " | ".join(beat_problems))
+
+            issues_count = len(issue_lines)
+            if issues_count < best_issues:
+                best_issues = issues_count
+                best_script = candidate
+
+            if candidate.all_supported and candidate.lint_passed:
+                break
+
+            retry_feedback = "\n".join(issue_lines)
+            logger.warning(
+                "Script attempt %d/%d for job %s had %d flagged beat(s); retrying to eliminate ungrounded details.",
+                attempt + 1,
+                max_attempts,
+                job_id,
+                issues_count,
+            )
+
+        assert best_script is not None
+        script = best_script
 
         # Save to SQLite
         self.db.save_script(script)

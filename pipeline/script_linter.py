@@ -29,8 +29,32 @@ WORD_TO_DIGIT = {
     "ten": "10", "eleven": "11", "twelve": "12", "thirteen": "13",
     "fourteen": "14", "fifteen": "15", "sixteen": "16", "seventeen": "17",
     "eighteen": "18", "nineteen": "19", "twenty": "20", "thirty": "30",
-    "forty": "40", "fifty": "50",
+    "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70",
+    "eighty": "80", "ninety": "90",
 }
+
+TENS_WORDS = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+
+UNITS_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9,
+}
+
+
+def _extract_compound_number_words(text: str) -> Set[str]:
+    """Extract compound English numbers like 'thirty-seven' or 'twenty five' -> {'37', '25'}."""
+    found: Set[str] = set()
+    pattern = re.compile(
+        r"\b(" + "|".join(TENS_WORDS.keys()) + r")[-\s]+(" + "|".join(UNITS_WORDS.keys()) + r")\b",
+        re.IGNORECASE,
+    )
+    for m in pattern.finditer(text or ""):
+        val = TENS_WORDS[m.group(1).lower()] + UNITS_WORDS[m.group(2).lower()]
+        found.add(str(val))
+    return found
 
 
 class DeterministicScriptLinter:
@@ -79,12 +103,16 @@ class DeterministicScriptLinter:
         # Aggregate allowed numbers and text from cited facts
         cited_text = " ".join(f"{f.claim} {f.evidence_quote}" for f in cited_facts).lower()
         allowed_numbers = set(re.findall(r"\b(\d+(?:[\.,]\d+)?)(?:st|nd|rd|th)?\b", cited_text, re.IGNORECASE))
+        allowed_numbers.update(_extract_compound_number_words(cited_text))
         for word, digit in WORD_TO_DIGIT.items():
             if re.search(rf"\b{word}\b", cited_text, re.IGNORECASE):
                 allowed_numbers.add(digit)
 
-        # 3. Numbers grounding check
-        beat_numbers = re.findall(r"\b(\d+(?:[\.,]\d+)?)(?:st|nd|rd|th)?\b", text, re.IGNORECASE)
+        # 3. Numbers grounding check (digits + spelled-out compound numbers like "thirty-seven")
+        beat_numbers = list(re.findall(r"\b(\d+(?:[\.,]\d+)?)(?:st|nd|rd|th)?\b", text, re.IGNORECASE))
+        for num_str in sorted(_extract_compound_number_words(text)):
+            if num_str not in beat_numbers:
+                beat_numbers.append(num_str)
         for num in beat_numbers:
             if num not in allowed_numbers:
                 errors.append(f"Number '{num}' in beat is not present in cited facts {beat.cited_fact_ids}")
