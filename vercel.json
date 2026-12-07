@@ -8,8 +8,7 @@
   ],
   "functions": {
     "api/index.py": {
-      "maxDuration": 60,
-      "includeFiles": "{app/**,config/**,llm/**,pipeline/**,schemas/**}"
+      "maxDuration": 60
     }
   }
 }

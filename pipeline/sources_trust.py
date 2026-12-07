@@ -15,8 +15,8 @@ class SourceTrustManager:
 
     def __init__(self, config_path: Optional[str] = None):
         raw_path = Path(config_path or os.environ.get("SOURCES_CONFIG_PATH", "config/sources.yaml"))
-        if not raw_path.is_file() and not config_path:
-            fallback = Path(__file__).resolve().parent.parent / "config/sources.yaml"
+        if not raw_path.is_file() and not config_path and not raw_path.is_absolute():
+            fallback = Path(__file__).resolve().parent.parent / raw_path
             if fallback.is_file():
                 raw_path = fallback
         self.config_path = raw_path

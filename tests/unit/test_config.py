@@ -41,7 +41,9 @@ def test_vercel_serverless_redirects_paths_to_tmp(tmp_path: Path, monkeypatch: p
     from pipeline.sources_trust import SourceTrustManager
 
     monkeypatch.setenv("VERCEL", "1")
-    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.setenv("DATABASE_PATH", "data/sports_shorts.db")
+    monkeypatch.setenv("CONFIG_PATH", "config/config.yaml")
+    monkeypatch.setenv("SOURCES_CONFIG_PATH", "config/sources.yaml")
     monkeypatch.chdir(tmp_path)
 
     cfg = load_config()

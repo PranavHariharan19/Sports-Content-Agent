@@ -83,10 +83,18 @@ class RootConfig(BaseModel):
             data = yaml.safe_load(f) or {}
 
         app_data = data.setdefault("app", {})
+
+        # Allow environment variable overrides for database_path, log_level, etc.
+        if "DATABASE_PATH" in os.environ:
+            app_data["database_path"] = os.environ["DATABASE_PATH"]
+        if "LOG_LEVEL" in os.environ:
+            app_data["log_level"] = os.environ["LOG_LEVEL"]
+        if "APP_ENV" in os.environ:
+            app_data["env"] = os.environ["APP_ENV"]
+
+        # On Vercel / Lambda, force any relative storage paths (including DATABASE_PATH=data/...) into writable /tmp
         if _is_serverless_env():
             tmp_base = Path("/tmp/sports_content_studio")
-            app_data.setdefault("database_path", str(tmp_base / "sports_shorts.db"))
-            # Redirect default relative repo paths to /tmp so SQLite & media writes succeed on read-only /var/task
             rel_defaults = {
                 "database_path": str(tmp_base / "sports_shorts.db"),
                 "cache_dir": str(tmp_base / "cache"),
@@ -98,14 +106,6 @@ class RootConfig(BaseModel):
                 cur = str(app_data.get(key, "") or "")
                 if not cur or not Path(cur).is_absolute():
                     app_data[key] = tmp_target
-
-        # Allow environment variable overrides for database_path, log_level, etc.
-        if "DATABASE_PATH" in os.environ:
-            app_data["database_path"] = os.environ["DATABASE_PATH"]
-        if "LOG_LEVEL" in os.environ:
-            app_data["log_level"] = os.environ["LOG_LEVEL"]
-        if "APP_ENV" in os.environ:
-            app_data["env"] = os.environ["APP_ENV"]
 
         return cls.model_validate(data)
 
