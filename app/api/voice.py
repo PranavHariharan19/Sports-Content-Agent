@@ -97,6 +97,7 @@ async def generate_voice(
     payload: Optional[GenerateVoiceRequest] = None,
     db: DatabaseManager = Depends(get_db),
     sm: PipelineStateMachine = Depends(get_state_machine),
+    cfg: RootConfig = Depends(get_config),
 ) -> VoiceStageResult:
     """Generate audio voiceover track and synchronized ASS/SRT captions for approved script."""
     job = db.get_job(job_id)
@@ -104,7 +105,7 @@ async def generate_voice(
         raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
 
     voice_override = payload.voice_override if payload else None
-    stage = VoicePipelineStage(db=db, state_machine=sm)
+    stage = VoicePipelineStage(db=db, state_machine=sm, renders_dir=cfg.app.renders_dir)
 
     try:
         result = await stage.process_voice_and_captions(
@@ -145,6 +146,7 @@ async def get_voice_info(
 async def get_audio_file(
     job_id: str,
     db: DatabaseManager = Depends(get_db),
+    cfg: RootConfig = Depends(get_config),
 ) -> FileResponse:
     """Stream or download the generated voiceover MP3 audio."""
     job = db.get_job(job_id)
@@ -152,7 +154,7 @@ async def get_audio_file(
         raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
 
     # Check renders directory
-    renders_dir = Path("data/renders") / job_id
+    renders_dir = Path(cfg.app.renders_dir) / job_id
     audio_path = renders_dir / "voice.mp3"
     media_type = "audio/mpeg"
 
@@ -176,13 +178,14 @@ async def get_captions(
     job_id: str,
     format: str = Query("json", description="Output format: json, ass, or srt"),
     db: DatabaseManager = Depends(get_db),
+    cfg: RootConfig = Depends(get_config),
 ) -> Any:
     """Retrieve captions in JSON chunk format, or download .ass / .srt file directly."""
     job = db.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
 
-    renders_dir = Path("data/renders") / job_id
+    renders_dir = Path(cfg.app.renders_dir) / job_id
     ass_path = renders_dir / f"captions_{job_id}.ass"
     srt_path = renders_dir / f"captions_{job_id}.srt"
 

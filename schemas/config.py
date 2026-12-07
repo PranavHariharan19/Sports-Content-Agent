@@ -51,6 +51,18 @@ class PipelineConfig(BaseModel):
     max_script_retries: int = 3
 
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _is_serverless_env() -> bool:
+    """Detect read-only serverless runtimes (Vercel / AWS Lambda) where only /tmp is writable."""
+    return bool(
+        os.environ.get("VERCEL")
+        or os.environ.get("VERCEL_ENV")
+        or os.environ.get("AWS_LAMBDA_FUNCTION_NAME")
+    )
+
+
 class RootConfig(BaseModel):
     app: AppConfig = Field(default_factory=AppConfig)
     brand: BrandConfig = Field(default_factory=BrandConfig)
@@ -61,18 +73,39 @@ class RootConfig(BaseModel):
     def from_yaml(cls, path: str | Path) -> "RootConfig":
         file_path = Path(path)
         if not file_path.is_file():
-            raise FileNotFoundError(f"Configuration file not found: {file_path}")
+            candidate = PROJECT_ROOT / file_path
+            if candidate.is_file():
+                file_path = candidate
+            else:
+                raise FileNotFoundError(f"Configuration file not found: {file_path}")
 
         with open(file_path, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
 
+        app_data = data.setdefault("app", {})
+        if _is_serverless_env():
+            tmp_base = Path("/tmp/sports_content_studio")
+            app_data.setdefault("database_path", str(tmp_base / "sports_shorts.db"))
+            # Redirect default relative repo paths to /tmp so SQLite & media writes succeed on read-only /var/task
+            rel_defaults = {
+                "database_path": str(tmp_base / "sports_shorts.db"),
+                "cache_dir": str(tmp_base / "cache"),
+                "assets_dir": str(tmp_base / "assets"),
+                "renders_dir": str(tmp_base / "renders"),
+                "published_dir": str(tmp_base / "published"),
+            }
+            for key, tmp_target in rel_defaults.items():
+                cur = str(app_data.get(key, "") or "")
+                if not cur or not Path(cur).is_absolute():
+                    app_data[key] = tmp_target
+
         # Allow environment variable overrides for database_path, log_level, etc.
         if "DATABASE_PATH" in os.environ:
-            data.setdefault("app", {})["database_path"] = os.environ["DATABASE_PATH"]
+            app_data["database_path"] = os.environ["DATABASE_PATH"]
         if "LOG_LEVEL" in os.environ:
-            data.setdefault("app", {})["log_level"] = os.environ["LOG_LEVEL"]
+            app_data["log_level"] = os.environ["LOG_LEVEL"]
         if "APP_ENV" in os.environ:
-            data.setdefault("app", {})["env"] = os.environ["APP_ENV"]
+            app_data["env"] = os.environ["APP_ENV"]
 
         return cls.model_validate(data)
 

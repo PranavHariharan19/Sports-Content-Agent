@@ -32,3 +32,29 @@ def test_env_var_overrides(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     assert cfg.app.database_path == custom_db
     assert cfg.app.log_level == "DEBUG"
     assert cfg.app.env == "testing"
+
+
+def test_vercel_serverless_redirects_paths_to_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify VERCEL=1 redirects relative data/published paths to writable /tmp even from another CWD."""
+    from fastapi.testclient import TestClient
+    from app.main import create_app
+    from pipeline.sources_trust import SourceTrustManager
+
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.delenv("DATABASE_PATH", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    cfg = load_config()
+    assert cfg.app.database_path.startswith("/tmp/sports_content_studio/")
+    assert cfg.app.assets_dir.startswith("/tmp/sports_content_studio/")
+    assert cfg.app.renders_dir.startswith("/tmp/sports_content_studio/")
+    assert cfg.app.published_dir.startswith("/tmp/sports_content_studio/")
+
+    trust = SourceTrustManager()
+    assert len(trust.get_rss_feeds(__import__("schemas.common", fromlist=["SportType"]).SportType.F1)) > 0
+
+    app = create_app(cfg)
+    client = TestClient(app)
+    assert client.get("/health").status_code == 200
+    assert client.get("/").status_code == 200
+    assert client.get("/static/brand/logo_avatar.png").status_code == 200

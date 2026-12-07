@@ -37,7 +37,10 @@ def get_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont | ImageFont
                 return ImageFont.truetype(str(p), size)
             except Exception:
                 continue
-    return ImageFont.load_default()
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
 
 
 def wrap_text(text: str, font: ImageFont.ImageFont, max_width: int, draw: ImageDraw.ImageDraw) -> List[str]:

@@ -11,6 +11,7 @@ from pipeline.db import DatabaseManager
 from pipeline.media_stage import MediaPipelineStage
 from pipeline.state_machine import PipelineStateMachine
 from schemas.common import StageName
+from schemas.config import RootConfig
 from schemas.media import MediaAsset, MediaStageResult
 
 
@@ -35,18 +36,23 @@ def get_state_machine(request: Request) -> PipelineStateMachine:
     return request.app.state.state_machine
 
 
+def get_config(request: Request) -> RootConfig:
+    return request.app.state.config
+
+
 @router.post("/{job_id}/generate-media", response_model=MediaStageResult)
 async def generate_media(
     job_id: str,
     db: DatabaseManager = Depends(get_db),
     sm: PipelineStateMachine = Depends(get_state_machine),
+    cfg: RootConfig = Depends(get_config),
 ) -> MediaStageResult:
     """Generate 1080x1920 grounded media assets (photos + PIL stat cards) for an approved script."""
     job = db.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
 
-    stage = MediaPipelineStage(db=db, state_machine=sm)
+    stage = MediaPipelineStage(db=db, state_machine=sm, assets_dir=cfg.app.assets_dir)
     try:
         result = await stage.process_media_for_job(job_id)
         return result
@@ -116,13 +122,14 @@ async def replace_media_for_beat(
     req: ReplaceMediaRequest,
     db: DatabaseManager = Depends(get_db),
     sm: PipelineStateMachine = Depends(get_state_machine),
+    cfg: RootConfig = Depends(get_config),
 ) -> MediaAsset:
     """Manually search, customize, or replace the visual asset for a single beat."""
     job = db.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
 
-    stage = MediaPipelineStage(db=db, state_machine=sm)
+    stage = MediaPipelineStage(db=db, state_machine=sm, assets_dir=cfg.app.assets_dir)
     try:
         updated = await stage.replace_beat_visual(
             job_id=job_id,
