@@ -117,8 +117,8 @@
   <header class="border-b border-pitch-border bg-pitch-bg/85 backdrop-blur-md sticky top-0 z-40">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
       <!-- Brand Identity -->
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-pitch-well border border-pitch-border flex items-center justify-center shadow-lg shadow-indigoStudio/15 shrink-0 relative overflow-hidden">
+      <button type="button" onclick="navigateTo('discover')" aria-label="Go to topics home" title="Sports Content Studio — Home" class="flex items-center gap-3 text-left group cursor-pointer rounded-xl px-1.5 py-1 -ml-1.5 hover:bg-pitch-elevated/60 focus:outline-none focus:ring-2 focus:ring-volt/50 transition">
+        <div class="w-10 h-10 rounded-xl bg-pitch-well border border-pitch-border group-hover:border-volt/50 flex items-center justify-center shadow-lg shadow-indigoStudio/15 shrink-0 relative overflow-hidden transition">
           <svg class="w-7 h-7" viewBox="0 0 36 36" fill="none" aria-hidden="true">
             <!-- Football Emerald Arc -->
             <path d="M8 11C12 5.5 20.5 4 26.5 8" stroke="#10B981" stroke-width="2.6" stroke-linecap="round"/>
@@ -132,7 +132,7 @@
         </div>
         <div>
           <div class="flex items-center gap-2">
-            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-100 leading-tight">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-100 group-hover:text-volt leading-tight transition">
               Sports Content Studio
             </h1>
             <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-pitch-elevated border border-pitch-border text-slate-300">
@@ -146,7 +146,7 @@
             Football &bull; Cricket &bull; Formula 1 &bull; Grounded AI Shorts
           </p>
         </div>
-      </div>
+      </button>
     </div>
   </header>
 
