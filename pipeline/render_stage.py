@@ -439,6 +439,7 @@ class RenderPipelineStage:
             height=1920,
             fps=fps,
             subtitles_burned=subtitles_burned,
+            ken_burns=ken_burns,
             segments_count=len(segments),
             segments=segments,
             is_approved=False,

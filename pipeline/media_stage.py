@@ -60,18 +60,28 @@ KNOWN_CLUBS_AND_TEAMS = {
 NON_PERSON_PHRASES = COUNTRIES_AND_NATIONS | KNOWN_CLUBS_AND_TEAMS | {
     "nations league", "uefa nations", "world cup", "premier league",
     "champions league", "europa league", "grand prix", "formula one",
+    "fa cup", "efl cup", "carabao cup", "super bowl", "grand slam", "boxing day",
     "test series", "test match", "first test", "second test", "final day",
     "first half", "second half", "extra time", "injury time",
     "penalty spot", "penalty kick", "red card", "yellow card",
     "pit stop", "safety car", "wanda metropolitano", "silverstone circuit",
     "hagley oval", "london stadium", "united kingdom", "saudi arabia",
     "hong kong", "czech republic", "ivory coast", "new york", "los angeles",
+    "abu dhabi", "las vegas", "monte carlo", "notts county",
+    "sheffield united", "sheffield wednesday", "crystal palace",
+    "real sociedad", "athletic bilbao", "bayer leverkusen",
 }
 
 VENUE_SUFFIXES = (
     "stadium", "metropolitano", "arena", "circuit", "track",
     "ground", "park", "oval", "field", "course",
 )
+
+NON_PERSON_LAST_WORDS = {
+    "fc", "afc", "sc", "united", "city", "county", "town", "rovers",
+    "wanderers", "albion", "hotspur", "royals", "capitals", "knights",
+    "indians", "giants", "cup", "trophy", "league", "series", "gp",
+}
 
 VENUE_PATTERN = re.compile(
     r"\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+(?:Stadium|Metropolitano|Arena|Circuit|Track|Ground|Park|Oval|Field|Course))\b"
@@ -324,7 +334,8 @@ class MediaPipelineStage:
         lower = name.lower()
         if lower in NON_PERSON_PHRASES or any(ex in lower for ex in NON_PERSON_PHRASES):
             return False
-        if words[-1].lower() in VENUE_SUFFIXES:
+        last_word = words[-1].lower()
+        if last_word in VENUE_SUFFIXES or last_word in NON_PERSON_LAST_WORDS:
             return False
         return True
 

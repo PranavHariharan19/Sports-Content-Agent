@@ -112,11 +112,12 @@ class RSSDiscoverySource:
 class RedditDiscoverySource:
     """Fetches trending discussion topics from subreddits via RSS / public feed."""
 
-    def __init__(self, trust_manager: SourceTrustManager, timeout_seconds: float = 6.0):
+    def __init__(self, trust_manager: SourceTrustManager, timeout_seconds: float = 3.0):
         self.trust_manager = trust_manager
         self.timeout_seconds = timeout_seconds
         self.headers = {
-            "User-Agent": "Mozilla/5.0 (compatible; SportsShortsAgent/1.0)",
+            "User-Agent": "python:sports-content-studio:v1.0 (by /u/sportsshorts)",
+            "Accept": "application/rss+xml, application/xml, text/xml, */*",
         }
 
     async def fetch_subreddit(self, sport: SportType) -> List[DiscoveredArticle]:

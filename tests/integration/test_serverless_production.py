@@ -230,3 +230,145 @@ def test_cross_container_snapshot_restore_and_media_recovery(tmp_path: Path, mon
     app_res = client_b.post(f"/api/jobs/{job_id}/approve-video")
     assert app_res.status_code == 200
     assert app_res.json()["is_approved"] is True
+
+
+def test_conflict_resolution_restores_fact_and_validates_choice(tmp_path: Path):
+    """Resolving a conflict validates chosen_fact_id and restores winning fact usability."""
+    from schemas.facts import ConflictRecord
+
+    cfg = _make_config(tmp_path, "conflict_test")
+    app = create_app(cfg)
+    client = TestClient(app)
+    db = app.state.db
+
+    job_id = "conf-fix-01"
+    db.create_job(job_id=job_id, sport=SportType.FOOTBALL)
+    db.save_source(
+        StoredSource(
+            source_id="src_c1",
+            job_id=job_id,
+            url="https://bbc.co.uk/sport/1",
+            domain="bbc.co.uk",
+            source_tier=SourceTier.TIER_2,
+            cleaned_text="Arsenal beat Chelsea 3-1 at Emirates Stadium.",
+        )
+    )
+    db.save_facts(
+        [
+            ExtractedFact(
+                fact_id="f_win",
+                job_id=job_id,
+                claim="Arsenal won 3-1.",
+                fact_type=FactType.SCORE,
+                normalized_entities=["Arsenal"],
+                normalized_value="3-1",
+                source_id="src_c1",
+                evidence_quote="Arsenal beat Chelsea 3-1",
+                source_tier=SourceTier.TIER_2,
+                corroboration_status=CorroborationStatus.CONFLICTED,
+                is_conflicted=True,
+            ),
+            ExtractedFact(
+                fact_id="f_lose",
+                job_id=job_id,
+                claim="Arsenal won 2-1.",
+                fact_type=FactType.SCORE,
+                normalized_entities=["Arsenal"],
+                normalized_value="2-1",
+                source_id="src_c1",
+                evidence_quote="Arsenal beat Chelsea 3-1",
+                source_tier=SourceTier.TIER_2,
+                corroboration_status=CorroborationStatus.CONFLICTED,
+                is_conflicted=True,
+            ),
+        ]
+    )
+    db.save_conflict(
+        ConflictRecord(
+            conflict_id="c_1",
+            job_id=job_id,
+            entity_or_topic="Arsenal",
+            fact_ids=["f_win", "f_lose"],
+            conflicting_values=["3-1", "2-1"],
+            sources=["bbc.co.uk", "other.com"],
+        )
+    )
+
+    bad = client.post(
+        f"/api/jobs/{job_id}/resolve-conflict",
+        json={"conflict_id": "c_1", "chosen_fact_id": "nonexistent_fact"},
+    )
+    assert bad.status_code == 400
+
+    ok = client.post(
+        f"/api/jobs/{job_id}/resolve-conflict",
+        json={"conflict_id": "c_1", "chosen_fact_id": "f_win"},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["resolved"] is True
+
+    restored_fact = db.get_fact("f_win")
+    assert restored_fact is not None
+    assert restored_fact.is_conflicted is False
+    assert restored_fact.corroboration_status == CorroborationStatus.REPORTED
+
+
+def test_cricinfo_sport_detection_and_beat_alignment_and_linter(tmp_path: Path):
+    """Verify cricinfo URL/cricket DRS detection, hyphenated beat alignment, and month linting."""
+    from pipeline.caption_generator import CaptionGenerator
+    from pipeline.db import DatabaseManager
+    from pipeline.media_stage import MediaPipelineStage
+    from pipeline.script_linter import DeterministicScriptLinter
+    from pipeline.sources_trust import SourceTrustManager
+    from pipeline.sport_detector import infer_sport_from_signals
+    from pipeline.voice_stage import VoicePipelineStage
+
+    assert SourceTrustManager.normalize_domain("https://www.cricinfo.com/story/123") == "espncricinfo.com"
+    assert infer_sport_from_signals(
+        urls=["https://www.cricinfo.com/rss/content/story/123"],
+        texts=["Women's Test between South Africa and India to have DRS"],
+    ) == SportType.CRICKET
+
+    beats = [
+        ScriptBeat(beat_id=1, beat_type=BeatType.FACTUAL_BEAT, spoken_text="Spain ended a 43-game streak."),
+        ScriptBeat(beat_id=2, beat_type=BeatType.CTA, spoken_text="Like and subscribe!", is_factual=False),
+    ]
+    tts_words = [
+        WordTimestamp(word="Spain", start_ms=0, end_ms=200),
+        WordTimestamp(word="ended", start_ms=200, end_ms=400),
+        WordTimestamp(word="a", start_ms=400, end_ms=500),
+        WordTimestamp(word="43", start_ms=500, end_ms=700),
+        WordTimestamp(word="game", start_ms=700, end_ms=900),
+        WordTimestamp(word="streak", start_ms=900, end_ms=1200),
+        WordTimestamp(word="Like", start_ms=1300, end_ms=1500),
+        WordTimestamp(word="and", start_ms=1500, end_ms=1650),
+        WordTimestamp(word="subscribe", start_ms=1650, end_ms=1900),
+    ]
+    aligned, _ = VoicePipelineStage.align_words_to_beats(beats, tts_words)
+    assert [w.beat_id for w in aligned[:6]] == [1, 1, 1, 1, 1, 1]
+    assert [w.beat_id for w in aligned[6:]] == [2, 2, 2]
+
+    ass_out = CaptionGenerator().generate_ass_content([WordTimestamp(word="test{1}", start_ms=0, end_ms=300, beat_id=1)])
+    assert "TEST(1)" in ass_out
+
+    linter = DeterministicScriptLinter()
+    fact = ExtractedFact(
+        fact_id="f1",
+        job_id="j1",
+        claim="Arsenal won 2-0 on 2026-12-08.",
+        fact_type=FactType.DATE,
+        normalized_entities=["Arsenal"],
+        source_id="s1",
+        evidence_quote="Arsenal won 2-0 on 2026-12-08.",
+        source_tier=SourceTier.TIER_1,
+        corroboration_status=CorroborationStatus.VERIFIED,
+    )
+    b = ScriptBeat(beat_id=1, beat_type=BeatType.FACTUAL_BEAT, spoken_text="Arsenal won in December.", cited_fact_ids=["f1"])
+    assert linter.lint_beat(b, {"f1": fact}, {"Arsenal"}) == []
+
+    db = DatabaseManager(tmp_path / "m.db")
+    ms = MediaPipelineStage(db=db, assets_dir=str(tmp_path / "assets"))
+    assert ms._is_person_name("Abu Dhabi") is False
+    assert ms._is_person_name("Notts County") is False
+    assert ms._is_person_name("Dani Carvajal") is True
+

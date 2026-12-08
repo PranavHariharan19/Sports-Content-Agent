@@ -45,9 +45,11 @@ class SourceTrustManager:
             if domain.startswith(prefix):
                 domain = domain[len(prefix):]
 
-        # Normalize known CDN/feed domains to main publication domain
+        # Normalize known CDN/feed/redirect domains to main publication domain
         if domain in ("bbci.co.uk", "bbci.com") or domain.endswith(".bbci.co.uk"):
             domain = "bbc.co.uk"
+        elif domain == "cricinfo.com":
+            domain = "espncricinfo.com"
 
         return domain
 

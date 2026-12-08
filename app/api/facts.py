@@ -105,9 +105,12 @@ async def resolve_conflict(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    resolved = db.resolve_conflict(payload.conflict_id, payload.chosen_fact_id)
+    resolved = db.resolve_conflict(payload.conflict_id, payload.chosen_fact_id, job_id=job_id)
     if not resolved:
-        raise HTTPException(status_code=404, detail=f"Conflict {payload.conflict_id} not found")
+        raise HTTPException(
+            status_code=400,
+            detail=f"Conflict {payload.conflict_id} not found for job or chosen_fact_id is invalid",
+        )
 
     conflicts = db.get_conflicts_for_job(job_id)
     chosen = next((c for c in conflicts if c.conflict_id == payload.conflict_id), None)

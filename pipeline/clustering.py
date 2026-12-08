@@ -16,6 +16,11 @@ STOPWORDS = {
     "was", "were", "be", "been", "of", "by", "from", "as", "about", "into", "over",
     "after", "vs", "against", "report", "news", "update", "latest", "says", "claims",
     "ahead", "how", "why", "what", "who", "when", "where", "which",
+    "does", "did", "do", "can", "could", "should", "would", "will", "may", "might", "must",
+    "have", "has", "had", "here", "there", "this", "that", "these", "those", "now", "then",
+    "just", "only", "even", "still", "more", "most", "some", "many", "much", "man", "men",
+    "new", "old", "first", "second", "third", "last", "next", "big", "top", "all", "not", "but",
+    "watch", "breaking", "exclusive", "official", "confirmed", "revealed", "inside",
 }
 
 

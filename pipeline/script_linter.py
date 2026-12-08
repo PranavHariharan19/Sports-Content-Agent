@@ -20,7 +20,11 @@ COMMON_WORDS = {
     "And", "Or", "He", "She", "They", "It", "Three", "Two", "One", "Match",
     "Race", "Game", "Victory", "Defeat", "Today", "Yesterday", "Sunday",
     "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+    "January", "February", "March", "April", "May", "June", "July",
+    "August", "September", "October", "November", "December",
     "This", "That", "Here", "Now", "Watch", "What", "Who", "How", "Why",
+    "Meanwhile", "However", "Despite", "Although", "Instead", "Crucially",
+    "Overall", "Earlier", "Later", "Finally", "Plus", "Yet",
 }
 
 WORD_TO_DIGIT = {

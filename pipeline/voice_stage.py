@@ -57,8 +57,9 @@ class VoicePipelineStage:
 
         for b_idx, beat in enumerate(beats):
             target_tokens = clean_tokens(beat.spoken_text)
+            target_chars = sum(len(t) for t in target_tokens)
             matched_words: List[WordTimestamp] = []
-            accum_tokens = 0
+            accum_chars = 0
 
             # If last beat, absorb all remaining words
             if b_idx == len(beats) - 1:
@@ -76,8 +77,8 @@ class VoicePipelineStage:
                     matched_words.append(w)
                     aligned_words.append(w)
                     word_idx += 1
-                    accum_tokens += len(w_tokens)
-                    if accum_tokens >= len(target_tokens):
+                    accum_chars += sum(len(t) for t in w_tokens)
+                    if accum_chars >= target_chars:
                         break
 
             if matched_words:

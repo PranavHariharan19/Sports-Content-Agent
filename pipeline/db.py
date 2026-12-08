@@ -709,9 +709,49 @@ class DatabaseManager:
                 )
             return conflicts
 
-    def resolve_conflict(self, conflict_id: str, chosen_fact_id: str) -> bool:
-        """Resolve a conflict record by marking chosen winning fact ID."""
+    def resolve_conflict(
+        self,
+        conflict_id: str,
+        chosen_fact_id: str,
+        job_id: Optional[str] = None,
+    ) -> bool:
+        """Resolve a conflict record by validating chosen_fact_id and restoring winning fact usability."""
         with self.get_connection() as conn:
+            row = conn.execute(
+                "SELECT job_id, fact_ids_json FROM conflicts WHERE conflict_id = ?",
+                (conflict_id,),
+            ).fetchone()
+            if not row:
+                return False
+            if job_id and row["job_id"] != job_id:
+                return False
+
+            try:
+                fact_ids = json.loads(row["fact_ids_json"])
+            except Exception:
+                fact_ids = []
+            if fact_ids and chosen_fact_id not in fact_ids:
+                return False
+
+            fact_row = conn.execute(
+                "SELECT source_tier, corroborating_sources_json FROM facts WHERE fact_id = ? AND job_id = ?",
+                (chosen_fact_id, row["job_id"]),
+            ).fetchone()
+            if not fact_row:
+                return False
+
+            try:
+                corrob_ids = json.loads(fact_row["corroborating_sources_json"] or "[]")
+            except Exception:
+                corrob_ids = []
+            tier = SourceTier(fact_row["source_tier"])
+            if tier == SourceTier.TIER_1 or len(corrob_ids) >= 2:
+                restored_status = CorroborationStatus.VERIFIED.value
+            elif tier == SourceTier.TIER_2:
+                restored_status = CorroborationStatus.REPORTED.value
+            else:
+                restored_status = CorroborationStatus.UNVERIFIED.value
+
             cursor = conn.execute(
                 """
                 UPDATE conflicts
@@ -720,14 +760,13 @@ class DatabaseManager:
                 """,
                 (chosen_fact_id, conflict_id),
             )
-            # Update the winning fact to mark is_conflicted = 0
             conn.execute(
                 """
                 UPDATE facts
-                SET is_conflicted = 0
-                WHERE fact_id = ?
+                SET is_conflicted = 0, corroboration_status = ?
+                WHERE fact_id = ? AND job_id = ?
                 """,
-                (chosen_fact_id,),
+                (restored_status, chosen_fact_id, row["job_id"]),
             )
             return cursor.rowcount > 0
 
@@ -865,6 +904,8 @@ class DatabaseManager:
                     beat.lint_errors = []
                 elif action == "reject":
                     beat.verifier_verdict = VerificationVerdict.CONTRADICTED
+                    script.is_approved = False
+                    script.approved_at = None
 
         script.override_logs.append(override_entry)
         script.total_words = sum(b.word_count for b in script.beats)

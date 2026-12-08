@@ -10,7 +10,7 @@ _URL_SPORT_PATTERNS = [
     (
         SportType.CRICKET,
         re.compile(
-            r"(?:espncricinfo\.com|cricbuzz\.com|icc-cricket\.com|bcci\.tv"
+            r"(?:espncricinfo\.com|cricinfo\.com|cricbuzz\.com|icc-cricket\.com|bcci\.tv"
             r"|/(?:sport/)?cricket(?:/|$|-)|/r/cricket(?:/|$))",
             re.IGNORECASE,
         ),
@@ -36,13 +36,13 @@ _URL_SPORT_PATTERNS = [
 _TEXT_SPORT_PATTERNS = {
     SportType.CRICKET: re.compile(
         r"\b(?:cricket|cricketer|test match|test series|two-test|three-test|four-test|five-test"
-        r"|odi|t20|t20i|ipl|ashes|innings|overs|wicket|wickets|batsman|batter|bowler"
-        r"|stumps|not out|century|fifty|hagley oval|bcci|icc)\b",
+        r"|odi|t20|t20i|ipl|ashes|sheffield shield|innings|overs|wicket|wickets|batsman|batter|bowler"
+        r"|stumps|not out|century|fifty|hagley oval|bcci|icc|ecb)\b",
         re.IGNORECASE,
     ),
     SportType.F1: re.compile(
         r"\b(?:formula 1|formula one|f1|grand prix|qualifying|pole position|pit stop|pit lane"
-        r"|paddock|safety car|chequered flag|fastest lap|drs|constructors"
+        r"|paddock|safety car|chequered flag|fastest lap|constructors"
         r"|verstappen|leclerc|piastri|fia)\b",
         re.IGNORECASE,
     ),

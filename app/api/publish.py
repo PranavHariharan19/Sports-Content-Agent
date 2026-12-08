@@ -95,7 +95,7 @@ async def publish_job(
                     job_id=job_id,
                     fps=min(r_res.fps or 30, 24),
                     burn_subtitles=r_res.subtitles_burned,
-                    ken_burns=True,
+                    ken_burns=r_res.ken_burns,
                     preset="ultrafast",
                 )
                 if prior_status in (JobStatus.VIDEO_APPROVED, JobStatus.PUBLISHED):
@@ -172,7 +172,7 @@ async def download_published_mp4(
                     job_id=job_id,
                     fps=min(r_res.fps or 30, 24),
                     burn_subtitles=r_res.subtitles_burned,
-                    ken_burns=True,
+                    ken_burns=r_res.ken_burns,
                     preset="ultrafast",
                 )
                 db.update_job_status(job_id, JobStatus.PUBLISHED)

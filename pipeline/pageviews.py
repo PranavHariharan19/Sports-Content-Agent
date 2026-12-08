@@ -20,7 +20,12 @@ class WikipediaPageviewsClient:
             "Accept": "application/json",
         }
 
-    async def get_pageviews(self, entity_name: str, days: int = 7) -> int:
+    async def get_pageviews(
+        self,
+        entity_name: str,
+        days: int = 7,
+        client: Optional[httpx.AsyncClient] = None,
+    ) -> int:
         """Fetch total pageviews for an entity over the past N days.
 
         Returns 0 on any error or missing page.
@@ -37,18 +42,21 @@ class WikipediaPageviewsClient:
         url = f"{self.BASE_URL}/{formatted}/daily/{start_str}/{end_str}"
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+            if client is not None:
                 resp = await client.get(url, headers=self.headers)
-                if resp.status_code == 200:
-                    try:
-                        data = resp.json()
-                        items = data.get("items", [])
-                        total_views = sum(item.get("views", 0) for item in items)
-                        return total_views
-                    except Exception:
-                        return 0
-                elif resp.status_code != 404:
-                    logger.debug("Wikimedia API returned %d for %s", resp.status_code, entity_name)
+            else:
+                async with httpx.AsyncClient(timeout=self.timeout_seconds) as owned_client:
+                    resp = await owned_client.get(url, headers=self.headers)
+            if resp.status_code == 200:
+                try:
+                    data = resp.json()
+                    items = data.get("items", [])
+                    total_views = sum(item.get("views", 0) for item in items)
+                    return total_views
+                except Exception:
+                    return 0
+            elif resp.status_code != 404:
+                logger.debug("Wikimedia API returned %d for %s", resp.status_code, entity_name)
         except Exception as e:
             logger.debug("Wikipedia pageview lookup failed for %s: %s", entity_name, str(e))
 

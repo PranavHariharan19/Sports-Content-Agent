@@ -1,7 +1,7 @@
 import asyncio
 from datetime import datetime, timezone
 import json
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from app.logging_config import get_logger
 from llm.router import LLMRouter
@@ -84,14 +84,28 @@ class ViralityRankingEngine:
         else:
             return 15.0
 
-    async def compute_pageview_score(self, cluster: StoryCluster) -> float:
+    async def compute_pageview_score(
+        self,
+        cluster: StoryCluster,
+        client: Optional[Any] = None,
+        entity_cache: Optional[Dict[str, int]] = None,
+    ) -> float:
         """Query Wikipedia pageviews for cluster entities (0-10)."""
         if not cluster.entities:
             return 0.0
 
         # Check the primary entity
         primary_entity = cluster.entities[0]
-        views = await self.pageviews_client.get_pageviews(primary_entity, days=7)
+        cache_key = primary_entity.strip().lower()
+        if entity_cache is not None and cache_key in entity_cache:
+            views = entity_cache[cache_key]
+        else:
+            if client is not None:
+                views = await self.pageviews_client.get_pageviews(primary_entity, days=7, client=client)
+            else:
+                views = await self.pageviews_client.get_pageviews(primary_entity, days=7)
+            if entity_cache is not None:
+                entity_cache[cache_key] = views
         return self.pageviews_client.compute_pageview_score(views)
 
     async def compute_llm_emotion_subscore(self, cluster: StoryCluster) -> Optional[float]:
@@ -136,18 +150,23 @@ class ViralityRankingEngine:
         if not eligible_clusters:
             return []
 
-        # Query Wikipedia pageviews concurrently with bounded concurrency to avoid serverless timeouts
+        # Query Wikipedia pageviews concurrently sharing one HTTP client & per-batch entity cache
+        import httpx
         pv_semaphore = asyncio.Semaphore(8)
+        entity_cache: Dict[str, int] = {}
 
-        async def _safe_pageview(cluster: StoryCluster) -> float:
-            async with pv_semaphore:
-                try:
-                    return await self.compute_pageview_score(cluster)
-                except Exception as e:
-                    logger.debug("Pageview scoring error for '%s': %s", cluster.primary_headline, str(e))
-                    return 0.0
+        async with httpx.AsyncClient(timeout=self.pageviews_client.timeout_seconds) as pv_client:
+            async def _safe_pageview(cluster: StoryCluster) -> float:
+                async with pv_semaphore:
+                    try:
+                        return await self.compute_pageview_score(cluster, client=pv_client, entity_cache=entity_cache)
+                    except TypeError:
+                        return await self.compute_pageview_score(cluster)
+                    except Exception as e:
+                        logger.debug("Pageview scoring error for '%s': %s", cluster.primary_headline, str(e))
+                        return 0.0
 
-        pageview_scores = await asyncio.gather(*(_safe_pageview(c) for c in eligible_clusters))
+            pageview_scores = await asyncio.gather(*(_safe_pageview(c) for c in eligible_clusters))
 
         scored_clusters: List[StoryCluster] = []
         for cluster, pageviews in zip(eligible_clusters, pageview_scores):

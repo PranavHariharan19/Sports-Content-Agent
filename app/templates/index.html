@@ -265,10 +265,6 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-4">
-            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
-              <input type="checkbox" id="emotionScoreToggle" class="rounded border-pitch-border bg-pitch-well text-volt focus:ring-volt">
-              <span>LLM Emotion Boost</span>
-            </label>
             <button type="button" id="discoverBtn" onclick="runDiscovery()" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold bg-volt text-slate-950 hover:bg-volt-light shadow-lg shadow-volt/15 active:scale-95 transition">
               <svg id="discoverSpinner" class="hidden w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
               <span id="discoverText">Discover Trending Stories</span>
@@ -1648,6 +1644,9 @@
 
         const videoUrl = `/api/jobs/${jobId}/video?t=${Date.now()}`;
         const videoEl = document.getElementById('renderedVideoPlayer');
+        videoEl.onerror = () => {
+          showToast('Video preview stream failed to load; re-render MP4 to refresh on this instance.', 'warning', 5500);
+        };
         videoEl.src = videoUrl;
         videoEl.load();
         document.getElementById('downloadVideoBtn').href = `/api/jobs/${jobId}/video`;
@@ -1828,6 +1827,13 @@
           body: JSON.stringify({ conflict_id: conflictId, chosen_fact_id: chosenFactId })
         });
         if (!res.ok) throw new Error(await readErrorMessage(res));
+        const factsRes = await apiFetch(`/api/jobs/${currentJobId}/facts`);
+        if (factsRes.ok) {
+          const rawFacts = await factsRes.json();
+          currentFactsById = {};
+          const factsList = Array.isArray(rawFacts) ? rawFacts : (rawFacts.facts || []);
+          factsList.forEach(f => { currentFactsById[f.fact_id] = f; });
+        }
         await saveJobSnapshot(currentJobId);
         await loadConflicts(currentJobId);
         showToast('Factual conflict resolved.', 'success');
@@ -2377,7 +2383,6 @@
       const loading = document.getElementById('loadingIndicator');
       const empty = document.getElementById('emptyState');
       const list = document.getElementById('candidatesList');
-      const includeEmotion = document.getElementById('emotionScoreToggle').checked;
 
       resetWorkflowSections();
       btn.disabled = true;
@@ -2388,7 +2393,7 @@
       list.innerHTML = '';
 
       try {
-        const res = await fetch(`/api/discovery/run-all?include_llm_emotion=${includeEmotion}`, { method: 'POST' });
+        const res = await fetch('/api/discovery/run-all', { method: 'POST' });
         if (!res.ok) throw new Error(await readErrorMessage(res));
         const data = await res.json();
 
@@ -2477,12 +2482,16 @@
         const sportPill = sportTagColors[c.sport] || 'bg-indigoStudio/15 text-indigoStudio border-indigoStudio/30';
 
         const b = c.virality || {};
+        const hasAuthoritativeSource = (c.articles || []).some(a => a.source_tier === 'tier_1' || a.source_tier === 'tier_2');
         const sourcesBadges = (c.articles || []).slice(0, 3).map(a => {
           let tierBadge = 'bg-pitch-well text-slate-400 border-pitch-border';
           if (a.source_tier === 'tier_1') tierBadge = 'bg-emerald-950/70 text-emerald-300 border-emerald-700/40';
           else if (a.source_tier === 'tier_2') tierBadge = 'bg-indigoStudio/15 text-indigoStudio border-indigoStudio/30';
           return `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener" class="text-[10px] px-1.5 py-0.5 rounded font-mono border hover:underline ${tierBadge}">${escapeHtml(a.domain)}</a>`;
         }).join(' ');
+        const tierWarning = hasAuthoritativeSource
+          ? ''
+          : '<span class="text-[10px] px-1.5 py-0.5 rounded font-mono border bg-amber-950/60 text-amber-300 border-amber-600/40">TIER 3 ONLY</span>';
 
         const btnClass = isChosen
           ? 'select-story-btn w-full px-3.5 py-2 rounded-xl text-xs font-extrabold bg-indigoStudio text-slate-950 transition shadow'
@@ -2507,6 +2516,7 @@
             <div class="flex flex-wrap items-center gap-1">
               <span class="text-[10px] text-slate-400 font-mono mr-0.5">${c.source_count} src:</span>
               ${sourcesBadges}
+              ${tierWarning}
             </div>
           </div>
 

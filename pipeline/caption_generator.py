@@ -163,13 +163,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 # Format chunk line: target word in highlight color with pop scale, other words in white
                 formatted_words: List[str] = []
                 for j, w in enumerate(chunk.words):
+                    safe_word = w.word.replace("{", "(").replace("}", ")").upper()
                     if j == idx:
-                        clean_word = w.word.upper()
                         formatted_words.append(
-                            f"{{\\c{self.highlight_color}\\fscx108\\fscy108}}{clean_word}{{\\c{self.primary_color}\\fscx100\\fscy100}}"
+                            f"{{\\c{self.highlight_color}\\fscx108\\fscy108}}{safe_word}{{\\c{self.primary_color}\\fscx100\\fscy100}}"
                         )
                     else:
-                        formatted_words.append(w.word.upper())
+                        formatted_words.append(safe_word)
 
                 line_text = " ".join(formatted_words)
                 events.append(f"Dialogue: 0,{w_start},{w_end},Default,,0,0,0,,{line_text}")

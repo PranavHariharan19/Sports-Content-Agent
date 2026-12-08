@@ -36,6 +36,7 @@ class RenderResult(BaseModel):
     height: int = 1920
     fps: int = 30
     subtitles_burned: bool = True
+    ken_burns: bool = True
     segments_count: int
     segments: List[RenderSegment] = Field(default_factory=list)
     is_approved: bool = False

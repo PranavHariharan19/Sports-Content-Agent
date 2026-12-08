@@ -105,7 +105,7 @@ async def _ensure_serverless_video(
         job_id=job_id,
         fps=min(result.fps or 30, 24),
         burn_subtitles=result.subtitles_burned,
-        ken_burns=True,
+        ken_burns=result.ken_burns,
         preset="ultrafast",
     )
     if prior_status in (JobStatus.VIDEO_APPROVED, JobStatus.PUBLISHED) and prior_status != db.get_job(job_id).status:

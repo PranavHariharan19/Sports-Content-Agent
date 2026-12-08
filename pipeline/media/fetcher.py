@@ -18,6 +18,8 @@ NON_PHOTO_TITLE_TERMS = (
     "diagram", "system", "chart", "graph", "map", "logo", "emblem", "crest",
     "flag", "coat of arms", "coat_of_arms", "jersey", "kit", "icon",
     "satellite", "hierarchy", "bracket", "timeline", "locator", "blank", "outline",
+    "puppet", "statue", "wax", "caricature", "sketch", "cartoon",
+    "screenshot", "meme", "signature", "autograph", "plaque", "gravestone",
 )
 
 
