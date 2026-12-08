@@ -100,7 +100,7 @@ def create_app(config: Optional[RootConfig] = None) -> FastAPI:
     @app.get("/api/jobs", response_model=List[JobRecord])
     async def list_jobs(
         sport: Optional[SportType] = None,
-        drafts_only: bool = Query(False, description="Exclude unchosen discovery/ranked pool jobs"),
+        drafts_only: bool = Query(False, description="Exclude unchosen discovery pools and published shorts"),
         limit: int = Query(50, ge=1, le=200),
     ) -> List[JobRecord]:
         return db.list_jobs(limit=limit, sport=sport, drafts_only=drafts_only)

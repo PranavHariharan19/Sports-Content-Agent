@@ -137,3 +137,10 @@ def test_independent_drafts_fork_preserve_and_discard(test_client: TestClient, d
     still_a = test_client.get(f"/api/jobs/{draft_a_id}")
     assert still_a.status_code == 200
     assert still_a.json()["status"] == "SCRIPT_DRAFTED"
+
+    # 5. Published jobs must NOT appear in drafts_only listing
+    db_manager.update_job_status(draft_a_id, JobStatus.PUBLISHED)
+    after_pub_drafts = {j["job_id"] for j in test_client.get("/api/jobs?drafts_only=true").json()}
+    assert draft_a_id not in after_pub_drafts
+    all_jobs = {j["job_id"] for j in test_client.get("/api/jobs").json()}
+    assert draft_a_id in all_jobs

@@ -282,8 +282,8 @@ class DatabaseManager:
                 clauses.append("sport = ?")
                 params.append(sport.value)
             if drafts_only:
-                clauses.append("status NOT IN (?, ?)")
-                params.extend([JobStatus.DISCOVERED.value, JobStatus.RANKED.value])
+                clauses.append("status NOT IN (?, ?, ?)")
+                params.extend([JobStatus.DISCOVERED.value, JobStatus.RANKED.value, JobStatus.PUBLISHED.value])
             where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
             params.append(limit)
             rows = conn.execute(

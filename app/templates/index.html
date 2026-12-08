@@ -2496,7 +2496,7 @@
       badge.classList.remove('hidden');
       const discardBtn = document.getElementById('discardCurrentDraftBtn');
       if (discardBtn) {
-        const isDraft = status && !['DISCOVERED', 'RANKED', 'IDLE'].includes(status);
+        const isDraft = status && !['DISCOVERED', 'RANKED', 'IDLE', 'PUBLISHED'].includes(status);
         discardBtn.classList.toggle('hidden', !isDraft);
       }
       updateNavStepBadges(status);
