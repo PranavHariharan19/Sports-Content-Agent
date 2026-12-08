@@ -149,25 +149,6 @@
     <!-- =================================================================== -->
     <section id="page-discover" data-page="discover" class="space-y-6">
 
-      <!-- Active Checkpoint / Action Banner -->
-      <div id="checkpointBanner" class="hidden p-4 rounded-2xl border border-indigoStudio/40 bg-pitch-card/95 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div class="flex items-start gap-3">
-          <div class="w-9 h-9 rounded-xl bg-indigoStudio/15 border border-indigoStudio/30 text-indigoStudio flex items-center justify-center shrink-0 mt-0.5">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-          </div>
-          <div>
-            <div id="checkpointTitle" class="font-bold text-sm text-slate-100">Checkpoint 1: Topic Selected!</div>
-            <div id="selectedTopicTitle" class="text-xs text-slate-300 mt-0.5">Ready for source grounding, fact extraction &amp; scripting</div>
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <span id="checkpointStatusBadge" class="text-[11px] px-2.5 py-1 rounded-lg bg-pitch-well text-indigoStudio border border-pitch-border font-mono">STATUS: TOPIC_CHOSEN</span>
-          <button type="button" id="nextStageBtn" onclick="runSourceAndScriptPipeline()" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-volt text-slate-950 hover:bg-volt-light active:scale-95 transition shadow-md shadow-volt/15">
-            Draft &amp; Verify Script &rarr;
-          </button>
-        </div>
-      </div>
-
       <!-- Discovery Filter & Action Bar -->
       <div class="bg-pitch-card border border-pitch-border rounded-2xl p-5 shadow-xl">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -251,7 +232,7 @@
         </div>
 
         <!-- Saved Drafts Rail (3 cols) -->
-        <aside class="lg:col-span-3 bg-pitch-card border border-pitch-border rounded-2xl p-4 space-y-3 lg:sticky lg:top-32">
+        <aside class="lg:col-span-3 bg-pitch-card border border-pitch-border rounded-2xl p-4 space-y-3 lg:sticky lg:top-24">
           <div class="flex items-center justify-between border-b border-pitch-border pb-3">
             <div>
               <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 font-mono">Saved Drafts</h2>
@@ -271,11 +252,16 @@
     <!-- =================================================================== -->
     <section id="page-script" data-page="script" class="hidden space-y-6">
       <div id="scriptEmptyNotice" class="py-14 px-6 text-center border border-dashed border-pitch-border rounded-2xl bg-pitch-card/50 space-y-3">
-        <h2 class="text-base font-bold text-slate-200">No Script Drafted for Current Job</h2>
-        <p class="text-xs text-slate-400">Select a story in Step 1 and run <strong class="text-volt">Draft &amp; Verify Script</strong> first.</p>
-        <button type="button" onclick="navigateTo('discover')" class="px-4 py-2 rounded-xl text-xs font-bold bg-pitch-elevated hover:bg-pitch-hover text-slate-100 border border-pitch-border transition">
-          &larr; Go to Discover Stories
-        </button>
+        <h2 id="scriptEmptyTitle" class="text-base font-bold text-slate-200">No Script Drafted for Current Job</h2>
+        <p id="scriptEmptySub" class="text-xs text-slate-400">Select a story in Step 1 to fetch sources and draft a grounded script.</p>
+        <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          <button type="button" id="scriptDraftActionBtn" onclick="runSourceAndScriptPipeline(false)" class="hidden px-4 py-2 rounded-xl text-xs font-extrabold bg-volt text-slate-950 hover:bg-volt-light active:scale-95 transition shadow-md shadow-volt/15 disabled:opacity-60">
+            Draft &amp; Verify Script &rarr;
+          </button>
+          <button type="button" onclick="navigateTo('discover')" class="px-4 py-2 rounded-xl text-xs font-bold bg-pitch-elevated hover:bg-pitch-hover text-slate-100 border border-pitch-border transition">
+            &larr; Go to Discover Stories
+          </button>
+        </div>
       </div>
 
       <div id="scriptReviewSection" class="hidden space-y-6">
@@ -314,7 +300,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div id="scriptBeatsList" class="lg:col-span-7 space-y-3"></div>
 
-          <aside class="lg:col-span-5 bg-pitch-card border border-pitch-border rounded-2xl p-5 space-y-4 lg:sticky lg:top-32">
+          <aside class="lg:col-span-5 bg-pitch-card border border-pitch-border rounded-2xl p-5 space-y-4 lg:sticky lg:top-24">
             <div class="flex items-center justify-between border-b border-pitch-border pb-3">
               <h3 class="text-xs font-bold uppercase tracking-wider text-indigoStudio font-mono">Provenance &amp; Audit Inspector</h3>
               <span id="inspectorBeatLabel" class="text-[11px] font-mono text-slate-400">All Beats</span>
@@ -520,7 +506,7 @@
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <!-- Left (5 cols): Screening Room & FFmpeg Render -->
-        <div id="renderSection" class="hidden lg:col-span-5 bg-pitch-card border border-pitch-border rounded-2xl p-6 shadow-xl space-y-5 lg:sticky lg:top-32">
+        <div id="renderSection" class="hidden lg:col-span-5 bg-pitch-card border border-pitch-border rounded-2xl p-6 shadow-xl space-y-5 lg:sticky lg:top-24">
           <div class="border-b border-pitch-border pb-4 space-y-3">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
@@ -1110,15 +1096,15 @@
       [voiceResetTimer, mediaResetTimer, renderResetTimer].forEach(t => { if (t) clearTimeout(t); });
       voiceResetTimer = mediaResetTimer = renderResetTimer = null;
 
-      document.getElementById('checkpointBanner').classList.add('hidden');
-      document.getElementById('checkpointTitle').textContent = 'Checkpoint 1: Topic Selected!';
-      document.getElementById('selectedTopicTitle').textContent = 'Ready for source grounding, fact extraction & scripting';
-      const nextBtn = document.getElementById('nextStageBtn');
-      nextBtn.classList.remove('hidden');
-      nextBtn.disabled = false;
-      nextBtn.textContent = 'Draft & Verify Script →';
-      nextBtn.onclick = () => runSourceAndScriptPipeline(false);
-      document.getElementById('checkpointStatusBadge').textContent = 'STATUS: TOPIC_CHOSEN';
+      document.getElementById('scriptEmptyTitle').textContent = 'No Script Drafted for Current Job';
+      document.getElementById('scriptEmptySub').textContent = 'Select a story in Step 1 to fetch sources and draft a grounded script.';
+      const draftActionBtn = document.getElementById('scriptDraftActionBtn');
+      if (draftActionBtn) {
+        draftActionBtn.classList.add('hidden');
+        draftActionBtn.disabled = false;
+        draftActionBtn.textContent = 'Draft & Verify Script →';
+        draftActionBtn.onclick = () => runSourceAndScriptPipeline(false);
+      }
 
       document.getElementById('scriptReviewSection').classList.add('hidden');
       document.getElementById('scriptEmptyNotice').classList.remove('hidden');
@@ -1528,7 +1514,6 @@
 
         await saveJobSnapshot(currentJobId);
         updateJobBadge(currentJobId, 'MEDIA_READY');
-        document.getElementById('checkpointStatusBadge').textContent = 'STATUS: MEDIA_READY';
         if (mediaResult && Array.isArray(mediaResult.assets) && mediaResult.assets.length > 0) {
           currentMediaAssets = mediaResult.assets;
         }
@@ -1637,7 +1622,6 @@
 
         await saveJobSnapshot(currentJobId);
         updateJobBadge(currentJobId, 'RENDERED');
-        document.getElementById('checkpointStatusBadge').textContent = 'STATUS: RENDERED';
         await loadRenderStatus(currentJobId);
         await refreshJobHistory(currentJobId);
         text.textContent = 'Rendered ✓';
@@ -1677,9 +1661,6 @@
         await saveJobSnapshot(currentJobId);
         await loadRenderStatus(currentJobId);
         updateJobBadge(currentJobId, 'VIDEO_APPROVED');
-        document.getElementById('checkpointStatusBadge').textContent = 'STATUS: VIDEO_APPROVED';
-        document.getElementById('checkpointTitle').textContent = 'Checkpoint 3 Completed: Video Approved!';
-        document.getElementById('selectedTopicTitle').textContent = 'Final MP4 rendered, captioned, and approved for publishing.';
         await loadPublishPanel(currentJobId);
         await refreshJobHistory(currentJobId);
         showToast('Video approved! Ready to save to published/.', 'success');
@@ -1879,9 +1860,6 @@
         await saveJobSnapshot(currentJobId);
         renderPublishSuccess(pubData);
         updateJobBadge(currentJobId, 'PUBLISHED');
-        document.getElementById('checkpointStatusBadge').textContent = 'STATUS: PUBLISHED';
-        document.getElementById('checkpointTitle').textContent = 'Pipeline Completed: Saved to published/!';
-        document.getElementById('selectedTopicTitle').textContent = `MP4 saved at ${pubData.mp4_path}`;
         icon.className = '';
         icon.textContent = '✓';
         await refreshJobHistory(currentJobId);
@@ -2011,9 +1989,14 @@
 
     async function runSourceAndScriptPipeline(skipSourcesAndFacts = false) {
       if (!currentJobId) return;
-      const nextBtn = document.getElementById('nextStageBtn');
-      nextBtn.disabled = true;
-      nextBtn.textContent = skipSourcesAndFacts ? 'Drafting & Verifying Script…' : 'Fetching Sources…';
+      const actionBtn = document.getElementById('scriptDraftActionBtn');
+      const subEl = document.getElementById('scriptEmptySub');
+      if (actionBtn) {
+        actionBtn.classList.remove('hidden');
+        actionBtn.disabled = true;
+        actionBtn.textContent = skipSourcesAndFacts ? 'Drafting & Verifying Script…' : 'Fetching Sources…';
+      }
+      if (subEl) subEl.textContent = 'Fetching grounded articles and running claim verification…';
 
       try {
         if (!skipSourcesAndFacts) {
@@ -2021,7 +2004,7 @@
           if (!srcRes.ok) throw new Error(await readErrorMessage(srcRes));
           await saveJobSnapshot(currentJobId);
 
-          nextBtn.textContent = 'Verifying Evidence & Facts…';
+          if (actionBtn) actionBtn.textContent = 'Verifying Evidence & Facts…';
           const factsRes = await apiFetch(`/api/jobs/${currentJobId}/extract-facts`, { method: 'POST' });
           if (!factsRes.ok) throw new Error(await readErrorMessage(factsRes));
           await saveJobSnapshot(currentJobId);
@@ -2031,7 +2014,7 @@
           factsList.forEach(f => { currentFactsById[f.fact_id] = f; });
         }
 
-        nextBtn.textContent = 'Drafting & Running Verifier…';
+        if (actionBtn) actionBtn.textContent = 'Drafting & Running Verifier…';
         const scrRes = await apiFetch(`/api/jobs/${currentJobId}/draft-script`, { method: 'POST' });
         if (!scrRes.ok) throw new Error(await readErrorMessage(scrRes));
         currentScript = await scrRes.json();
@@ -2039,14 +2022,6 @@
 
         const scriptClean = Boolean(currentScript.all_supported && currentScript.lint_passed);
         updateJobBadge(currentJobId, 'SCRIPT_DRAFTED');
-        document.getElementById('checkpointStatusBadge').textContent = 'STATUS: SCRIPT_DRAFTED';
-        document.getElementById('checkpointTitle').textContent = scriptClean
-          ? 'Script Generated & Verified'
-          : 'Script Drafted — Verification Issues Flagged';
-        document.getElementById('selectedTopicTitle').textContent = scriptClean
-          ? 'All beats supported. Inspect beats & cited facts on the Script Studio page.'
-          : 'Unverified or partially supported beats detected. Review flagged beats on Script Studio.';
-        nextBtn.classList.add('hidden');
 
         renderScriptReview(currentScript);
         await loadConflicts(currentJobId);
@@ -2064,13 +2039,12 @@
           if (jRes.ok) {
             const jData = await jRes.json();
             updateJobBadge(currentJobId, jData.status);
-            document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${jData.status}`;
           }
         } catch (_) {}
         showToast('Script pipeline error: ' + err.message, 'error', 7000);
-        nextBtn.textContent = 'Draft & Verify Script →';
+        if (actionBtn) actionBtn.textContent = 'Draft & Verify Script →';
       } finally {
-        nextBtn.disabled = false;
+        if (actionBtn) actionBtn.disabled = false;
       }
     }
 
@@ -2312,9 +2286,6 @@
         renderScriptReview(currentScript);
 
         updateJobBadge(currentJobId, 'SCRIPT_APPROVED');
-        document.getElementById('checkpointStatusBadge').textContent = 'STATUS: SCRIPT_APPROVED';
-        document.getElementById('checkpointTitle').textContent = 'Checkpoint 2 Completed: Script Approved!';
-        document.getElementById('selectedTopicTitle').textContent = 'Script locked. Ready for Voice & Visuals.';
         document.getElementById('studioEmptyNotice').classList.add('hidden');
         document.getElementById('voiceSection').classList.remove('hidden');
         await loadMediaAssets(currentJobId);
@@ -2563,19 +2534,15 @@
         updateJobBadge(updatedJob.job_id, updatedJob.status);
         renderCandidates(allCandidates);
 
-        const banner = document.getElementById('checkpointBanner');
-        document.getElementById('checkpointTitle').textContent = 'Checkpoint 1: Draft Created!';
-        document.getElementById('selectedTopicTitle').textContent = `"${headline}" — Ready to fetch sources & draft script.`;
-        document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${updatedJob.status}`;
-        const nextBtn = document.getElementById('nextStageBtn');
-        nextBtn.classList.remove('hidden');
-        nextBtn.disabled = false;
-        nextBtn.textContent = 'Draft & Verify Script →';
-        nextBtn.onclick = () => runSourceAndScriptPipeline(false);
-        banner.classList.remove('hidden');
+        document.getElementById('scriptEmptyTitle').textContent = headline;
+        document.getElementById('scriptEmptySub').textContent = 'Fetching sources, verifying facts, and drafting grounded beats…';
+        const actionBtn = document.getElementById('scriptDraftActionBtn');
+        if (actionBtn) actionBtn.classList.remove('hidden');
+
         await refreshJobHistory(updatedJob.job_id);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        showToast('Independent draft created! Click Draft & Verify Script.', 'success');
+        navigateTo('script');
+        showToast('Independent draft created! Drafting & verifying script…', 'info');
+        await runSourceAndScriptPipeline(false);
       } catch (err) {
         showToast('Failed to select topic: ' + err.message, 'error', 6500);
       }
@@ -2669,20 +2636,20 @@
           await loadAllSportsPool(latest.job_id, chosenTopic ? chosenTopic.cluster_id : null);
 
           if (latest.status === 'TOPIC_CHOSEN' || latest.status === 'FACTS_VERIFIED') {
-            const banner = document.getElementById('checkpointBanner');
             const isFactsDone = latest.status === 'FACTS_VERIFIED';
-            document.getElementById('checkpointTitle').textContent = isFactsDone
-              ? 'Stage 4 Complete: Verified Facts Ready!'
-              : 'Checkpoint 1: Topic Selected!';
-            const topicPrefix = chosenTopic ? `"${chosenTopic.primary_headline}" — ` : '';
-            document.getElementById('selectedTopicTitle').textContent = isFactsDone
-              ? `${topicPrefix}Facts extracted and verified. Ready to draft script.`
-              : `${topicPrefix}Ready to fetch sources and draft script.`;
-            document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${latest.status}`;
-            const nextBtn = document.getElementById('nextStageBtn');
-            nextBtn.classList.remove('hidden');
-            nextBtn.onclick = () => runSourceAndScriptPipeline(isFactsDone);
-            banner.classList.remove('hidden');
+            document.getElementById('scriptEmptyTitle').textContent = chosenTopic
+              ? chosenTopic.primary_headline
+              : 'Draft Ready to Script';
+            document.getElementById('scriptEmptySub').textContent = isFactsDone
+              ? 'Verified facts ready — click Draft & Verify Script to generate grounded beats.'
+              : 'Topic selected — click Draft & Verify Script to fetch sources and generate beats.';
+            const actionBtn = document.getElementById('scriptDraftActionBtn');
+            if (actionBtn) {
+              actionBtn.classList.remove('hidden');
+              actionBtn.disabled = false;
+              actionBtn.textContent = 'Draft & Verify Script →';
+              actionBtn.onclick = () => runSourceAndScriptPipeline(isFactsDone);
+            }
 
             if (isFactsDone) {
               const factsRes = await apiFetch(`/api/jobs/${latest.job_id}/facts`);
@@ -2693,8 +2660,10 @@
                 factsList.forEach(f => { currentFactsById[f.fact_id] = f; });
               }
             }
+            recommendedPage = 'script';
+          } else {
+            recommendedPage = 'discover';
           }
-          recommendedPage = 'discover';
         } else if (['SCRIPT_DRAFTED', 'SCRIPT_APPROVED', 'MEDIA_READY', 'RENDERED', 'VIDEO_APPROVED', 'PUBLISHED'].includes(latest.status)) {
           const isApproved = ['SCRIPT_APPROVED', 'MEDIA_READY', 'RENDERED', 'VIDEO_APPROVED', 'PUBLISHED'].includes(latest.status);
           const isPublished = latest.status === 'PUBLISHED';
@@ -2703,21 +2672,6 @@
           if (latest.status === 'SCRIPT_DRAFTED') recommendedPage = 'script';
           else if (latest.status === 'SCRIPT_APPROVED' || latest.status === 'MEDIA_READY') recommendedPage = 'studio';
           else recommendedPage = 'export';
-
-          const banner = document.getElementById('checkpointBanner');
-          if (isPublished) {
-            document.getElementById('checkpointTitle').textContent = 'Pipeline Completed: Saved to published/!';
-            document.getElementById('selectedTopicTitle').textContent = 'Final MP4 and metadata ready on the Render & Publish page.';
-          } else if (isVideoApproved) {
-            document.getElementById('checkpointTitle').textContent = 'Checkpoint 3 Completed: Video Approved!';
-            document.getElementById('selectedTopicTitle').textContent = 'Ready to save final MP4 & metadata to published/.';
-          } else {
-            document.getElementById('checkpointTitle').textContent = isApproved ? 'Checkpoint 2 Completed: Script Approved!' : 'Checkpoint 2: Script Review';
-            document.getElementById('selectedTopicTitle').textContent = isApproved ? 'Script locked. Audio & visuals active.' : 'Review beats & cited quotes on the Script Studio page.';
-          }
-          document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${latest.status}`;
-          document.getElementById('nextStageBtn').classList.add('hidden');
-          banner.classList.remove('hidden');
 
           const factsRes = await apiFetch(`/api/jobs/${latest.job_id}/facts`);
           if (factsRes.ok) {
@@ -2741,12 +2695,7 @@
             }
           }
         } else if (latest.status === 'FAILED') {
-          const banner = document.getElementById('checkpointBanner');
-          document.getElementById('checkpointTitle').textContent = 'Previous Job Failed';
-          document.getElementById('selectedTopicTitle').textContent = latest.error_message || 'A pipeline stage encountered an error. Run discovery to start a new job.';
-          document.getElementById('checkpointStatusBadge').textContent = 'STATUS: FAILED';
-          document.getElementById('nextStageBtn').classList.add('hidden');
-          banner.classList.remove('hidden');
+          showToast(latest.error_message || 'Previous draft stage encountered an error.', 'error', 6500);
           recommendedPage = 'discover';
         }
 
