@@ -105,3 +105,39 @@ def test_record_beat_override_ignores_whitespace_edit(db_manager: DatabaseManage
     assert updated is not None
     assert updated.beats[0].spoken_text == "Original commentary line."
     assert updated.beats[0].word_count == 3
+
+
+def test_pwa_manifest_service_worker_and_icons(test_client: TestClient):
+    """Verify PWA manifest, root service worker scope, PNG icons, and cleaned UI subtexts."""
+    import io
+    from PIL import Image
+
+    html = test_client.get("/").text
+    assert '<link rel="manifest" href="/manifest.webmanifest">' in html
+    assert '<meta name="theme-color" content="#0B1020">' in html
+    assert "navigator.serviceWorker.register('/sw.js'" in html
+    assert "Checkpoint 1: Pick 1 story" not in html
+    assert "Resume or discard any topic" not in html
+
+    man_res = test_client.get("/manifest.webmanifest")
+    assert man_res.status_code == 200
+    assert "manifest" in man_res.headers.get("content-type", "")
+    manifest = man_res.json()
+    assert manifest["display"] == "standalone"
+    assert manifest["start_url"] == "/"
+    assert len(manifest["icons"]) >= 2
+
+    sw_res = test_client.get("/sw.js")
+    assert sw_res.status_code == 200
+    assert "javascript" in sw_res.headers.get("content-type", "")
+    assert sw_res.headers.get("service-worker-allowed") == "/"
+
+    for icon_path, expected_size in (
+        ("/static/brand/icon-192.png", (192, 192)),
+        ("/static/brand/icon-512.png", (512, 512)),
+    ):
+        icon_res = test_client.get(icon_path)
+        assert icon_res.status_code == 200
+        with Image.open(io.BytesIO(icon_res.content)) as img:
+            assert img.size == expected_size
+

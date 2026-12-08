@@ -1,0 +1,26 @@
+{
+  "name": "Sports Content Studio",
+  "short_name": "Sports Studio",
+  "description": "Grounded AI short-form video studio for Football, Cricket, and Formula 1.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0B1020",
+  "theme_color": "#0B1020",
+  "categories": ["productivity", "multimedia", "sports"],
+  "icons": [
+    {
+      "src": "/static/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

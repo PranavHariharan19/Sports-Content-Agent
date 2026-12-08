@@ -11,7 +11,7 @@ if _PROJECT_ROOT not in sys.path:
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -88,6 +88,24 @@ def create_app(config: Optional[RootConfig] = None) -> FastAPI:
     @app.get("/ui", response_class=HTMLResponse)
     async def get_dashboard(request: Request) -> HTMLResponse:
         return templates.TemplateResponse(request=request, name="index.html")
+
+    @app.get("/manifest.webmanifest")
+    async def get_web_manifest() -> FileResponse:
+        return FileResponse(
+            path=str(static_dir / "manifest.webmanifest"),
+            media_type="application/manifest+json",
+        )
+
+    @app.get("/sw.js")
+    async def get_service_worker() -> FileResponse:
+        return FileResponse(
+            path=str(static_dir / "sw.js"),
+            media_type="application/javascript",
+            headers={
+                "Cache-Control": "no-cache",
+                "Service-Worker-Allowed": "/",
+            },
+        )
 
     @app.get("/health")
     async def health_check() -> Dict[str, str]:

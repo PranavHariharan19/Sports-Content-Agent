@@ -3,8 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0B1020">
+  <meta name="description" content="Grounded AI short-form video studio for Football, Cricket, and Formula 1.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sports Studio">
   <title>Sports Content Studio</title>
-  <link rel="icon" type="image/png" href="/static/brand/logo_avatar.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/static/brand/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/brand/icon-192.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -190,7 +198,6 @@
               <span>Trending Story Grid</span>
               <span id="candidateCount" class="text-[11px] px-2 py-0.5 rounded-full bg-pitch-elevated text-volt font-mono border border-pitch-border">0</span>
             </h2>
-            <span class="text-xs text-slate-400">Checkpoint 1: Pick 1 story</span>
           </div>
 
           <!-- Loading Skeleton Grid -->
@@ -234,10 +241,7 @@
         <!-- Saved Drafts Rail (3 cols) -->
         <aside class="lg:col-span-3 bg-pitch-card border border-pitch-border rounded-2xl p-4 space-y-3 lg:sticky lg:top-24">
           <div class="flex items-center justify-between border-b border-pitch-border pb-3">
-            <div>
-              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 font-mono">Saved Drafts</h2>
-              <p class="text-[10px] text-slate-500 mt-0.5">Resume or discard any topic</p>
-            </div>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 font-mono">Saved Drafts</h2>
             <button type="button" onclick="refreshJobHistory(currentJobId)" class="text-[11px] font-mono text-indigoStudio hover:text-volt transition">Refresh</button>
           </div>
           <div id="recentJobsQueue" class="space-y-2 max-h-[540px] overflow-y-auto pr-1">
@@ -2768,9 +2772,18 @@
       });
     }
 
+    function registerServiceWorker() {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((err) => {
+          console.debug('Service worker registration skipped:', err);
+        });
+      }
+    }
+
     window.addEventListener('DOMContentLoaded', async () => {
       setupDialogFallbacks();
       wireSafeDownloads();
+      registerServiceWorker();
       const hashPage = (window.location.hash || '').replace(/^#/, '');
       const validHash = ['discover', 'script', 'studio', 'export'].includes(hashPage) ? hashPage : null;
 
