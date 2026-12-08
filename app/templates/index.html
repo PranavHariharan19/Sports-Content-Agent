@@ -916,7 +916,9 @@
         if (parsed && typeof parsed.detail === 'string') return parsed.detail;
         if (parsed && parsed.detail !== undefined) return JSON.stringify(parsed.detail);
       } catch (_) {}
-      return raw;
+      const cleanText = raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!cleanText) return `HTTP ${res.status}`;
+      return cleanText.length > 220 ? `${cleanText.slice(0, 220)}…` : cleanText;
     }
 
     function showToast(message, variant = 'info', durationMs = 4500) {
@@ -1453,7 +1455,13 @@
       let succeeded = false;
       try {
         const res = await fetch(`/api/jobs/${currentJobId}/generate-media`, { method: 'POST' });
-        if (!res.ok) throw new Error(await readErrorMessage(res));
+        if (!res.ok) {
+          const errDetail = await readErrorMessage(res);
+          if (res.status === 404 && /job .* not found/i.test(errDetail)) {
+            throw new Error('Job state was lost on this serverless instance (/tmp reset). Restart from Discover or deploy on a persistent server.');
+          }
+          throw new Error(errDetail);
+        }
 
         updateJobBadge(currentJobId, 'MEDIA_READY');
         document.getElementById('checkpointStatusBadge').textContent = 'STATUS: MEDIA_READY';

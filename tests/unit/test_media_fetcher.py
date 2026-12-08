@@ -170,3 +170,29 @@ async def test_wikimedia_filters_diagrams_and_respects_exclusions(tmp_path: Path
             exclude_attributions={"Wikimedia Commons // Kane Williamson batting.jpg"},
         )
     assert res2 == ("wikimedia", "Wikimedia Commons // Hagley Oval cricket.jpg")
+
+
+@pytest.mark.asyncio
+async def test_corrupt_image_bytes_do_not_crash_search(tmp_path: Path):
+    """Verify truncated/corrupt image payloads are discarded cleanly without raising."""
+    fetcher = MediaFetcher(timeout=2.0)
+    out_file = tmp_path / "corrupt_out.jpg"
+
+    wiki_api_response = {
+        "query": {
+            "pages": {
+                "123": {
+                    "title": "File:Broken Image.jpg",
+                    "imageinfo": [{"url": "https://upload.wikimedia.org/broken.jpg", "mime": "image/jpeg"}],
+                }
+            }
+        }
+    }
+    mock_api = MagicMock(status_code=200, json=lambda: wiki_api_response)
+    mock_bad_img = MagicMock(status_code=200, content=b"not-a-valid-jpeg-image")
+
+    with patch("httpx.AsyncClient.get", side_effect=[mock_api, mock_bad_img]):
+        res = await fetcher.search_and_download("Broken Test", out_file, SportType.F1, prefer_provider="wikimedia")
+
+    assert res is None
+    assert not out_file.exists()

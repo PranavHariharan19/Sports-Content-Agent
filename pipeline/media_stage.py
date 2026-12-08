@@ -6,6 +6,7 @@ and bespoke 1080x1920 PIL stat cards/graphics grounded in verified facts.
 import json
 from pathlib import Path
 import re
+import time
 from typing import Dict, List, Optional, Set
 import uuid
 
@@ -124,6 +125,7 @@ class MediaPipelineStage:
         assets: List[MediaAsset] = []
         providers_used = set()
         used_attributions: Set[str] = set()
+        stage_start = time.monotonic()
 
         # 2. Process visual asset for each beat
         for beat in script.beats:
@@ -151,8 +153,8 @@ class MediaPipelineStage:
                     timing=timing,
                     output_path=asset_file,
                 )
-            elif is_stat_beat:
-                # Generate PIL Stat Card
+            elif is_stat_beat or (time.monotonic() - stage_start > 22.0):
+                # Generate PIL Stat Card (or graceful fallback if network searches exceed serverless budget)
                 asset = self._create_stat_card_asset(
                     job_id=job_id,
                     beat=beat,
@@ -576,9 +578,9 @@ class MediaPipelineStage:
         fetch_result = None
         used_query = None
 
-        # Pass 1: Search Wikimedia Commons across all candidate queries first so specific
+        # Pass 1: Search Wikimedia Commons across top candidate queries first so specific
         # athletes, venues, and teams are never shadowed by generic Pexels/Pixabay stock.
-        for q in queries:
+        for q in queries[:3]:
             fetch_result = await self.fetcher.search_and_download(
                 query=q,
                 output_path=output_path,
@@ -590,9 +592,9 @@ class MediaPipelineStage:
                 used_query = q
                 break
 
-        # Pass 2: Fall back to Pexels & Pixabay using non-person team/venue/action queries.
+        # Pass 2: Fall back to Pexels & Pixabay using top non-person team/venue/action queries.
         if not fetch_result:
-            stock_queries = [q for q in queries if q not in person_queries] or queries
+            stock_queries = ([q for q in queries if q not in person_queries] or queries)[:2]
             for q in stock_queries:
                 for stock_prov in ("pexels", "pixabay"):
                     fetch_result = await self.fetcher.search_and_download(

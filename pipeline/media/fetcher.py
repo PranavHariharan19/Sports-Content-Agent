@@ -42,12 +42,24 @@ class MediaFetcher:
         pexels_api_key: Optional[str] = None,
         pixabay_api_key: Optional[str] = None,
         card_generator: Optional[MediaCardGenerator] = None,
-        timeout: float = 12.0,
+        timeout: float = 5.0,
     ):
         self.pexels_api_key = pexels_api_key or os.getenv("PEXELS_API_KEY")
         self.pixabay_api_key = pixabay_api_key or os.getenv("PIXABAY_API_KEY")
         self.card_generator = card_generator or MediaCardGenerator()
         self.timeout = timeout
+
+    def _fit_downloaded_image(self, temp_download: Path, output_path: Path) -> bool:
+        """Fit downloaded image into 9:16 JPEG cleanly without letting corrupt files crash the stage."""
+        try:
+            self.card_generator.fit_to_vertical_9_16(temp_download, output_path)
+            return True
+        except Exception as e:
+            logger.warning("Failed to fit downloaded image %s: %s", temp_download, str(e))
+            output_path.unlink(missing_ok=True)
+            return False
+        finally:
+            temp_download.unlink(missing_ok=True)
 
     async def search_and_download(
         self,
@@ -66,29 +78,20 @@ class MediaFetcher:
             return None
 
         temp_download = output_path.with_suffix(".tmp_download")
+        providers = [
+            ("wikimedia", lambda: self._search_wikimedia(clean_q, temp_download, exclude_attributions=exclude_attributions)),
+            ("pexels", lambda: self._search_pexels(clean_q, temp_download, sport, exclude_attributions=exclude_attributions) if self.pexels_api_key else None),
+            ("pixabay", lambda: self._search_pixabay(clean_q, temp_download, sport, exclude_attributions=exclude_attributions) if self.pixabay_api_key else None),
+        ]
 
-        # 1. Try Wikimedia Commons (best for specific athletes, teams, venues)
-        if not prefer_provider or prefer_provider == "wikimedia":
-            res = await self._search_wikimedia(clean_q, temp_download, exclude_attributions=exclude_attributions)
-            if res:
-                self.card_generator.fit_to_vertical_9_16(temp_download, output_path)
-                temp_download.unlink(missing_ok=True)
-                return res
-
-        # 2. Try Pexels (dynamic sports action photography)
-        if self.pexels_api_key and (not prefer_provider or prefer_provider == "pexels"):
-            res = await self._search_pexels(clean_q, temp_download, sport, exclude_attributions=exclude_attributions)
-            if res:
-                self.card_generator.fit_to_vertical_9_16(temp_download, output_path)
-                temp_download.unlink(missing_ok=True)
-                return res
-
-        # 3. Try Pixabay (general sports photography)
-        if self.pixabay_api_key and (not prefer_provider or prefer_provider == "pixabay"):
-            res = await self._search_pixabay(clean_q, temp_download, sport, exclude_attributions=exclude_attributions)
-            if res:
-                self.card_generator.fit_to_vertical_9_16(temp_download, output_path)
-                temp_download.unlink(missing_ok=True)
+        for prov_name, search_fn in providers:
+            if prefer_provider and prefer_provider != prov_name:
+                continue
+            coro = search_fn()
+            if coro is None:
+                continue
+            res = await coro
+            if res and self._fit_downloaded_image(temp_download, output_path):
                 return res
 
         temp_download.unlink(missing_ok=True)
@@ -160,7 +163,7 @@ class MediaFetcher:
 
                 candidates.sort(key=lambda c: (c[0], c[1]))
 
-                for _, _, img_url, title, attribution in candidates:
+                for _, _, img_url, title, attribution in candidates[:3]:
                     if await self._download_and_verify(client, img_url, dest_path, headers):
                         logger.info("Found Wikimedia Commons image for query '%s': %s", query, title)
                         return "wikimedia", attribution
@@ -274,9 +277,11 @@ class MediaFetcher:
             with open(dest_path, "wb") as f:
                 f.write(resp.content)
 
-            # Validate PIL can open and read header
+            # Validate PIL can open header and fully decode pixels
             with Image.open(dest_path) as im:
                 im.verify()
+            with Image.open(dest_path) as im_full:
+                im_full.load()
 
             return True
         except Exception as e:
