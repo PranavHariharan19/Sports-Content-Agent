@@ -1,0 +1,62 @@
+channel_pov: "What the numbers actually say about today's headline"
+principles:
+  - "Lead with the analytical delta or mathematical consequence, never read a wire summary aloud."
+  - "Interpret computed numbers strictly from verified facts and deterministic stats stores."
+  - "Never invent subjective hype, fan outrage, or ungrounded superlatives."
+  - "Acknowledge uncertainty explicitly on transfers, injuries, and unconfirmed reports."
+
+formats:
+  stat_deep_dive:
+    editorial_angle: "Contextualize the headline metric against baseline history and averages."
+    visual_mode: "chart_bar"
+    motion_profile: "subtle_drift"
+    guidance_prompt: >
+      Open by stating why the number is abnormal, then contrast the verified event figure
+      against its historical baseline or rival benchmark, and finish with the concrete takeaway.
+    cta_variants:
+      - "Follow for numbers-first breakdowns across Football, Cricket, and F1."
+      - "Which stat stands out most here? Drop your take below."
+
+  rule_explainer:
+    editorial_angle: "Explain the competition rule, tiebreaker, or regulation deciding the outcome."
+    visual_mode: "chart_timeline"
+    motion_profile: "clean_cut"
+    guidance_prompt: >
+      State the contested moment first, then walk step-by-step through the exact verified rule
+      or points mechanism that changed the result.
+    cta_variants:
+      - "Subscribe for clear rule & strategy explainers after every big match."
+      - "Did the rulebook get this one right? Weigh in below."
+
+  tactics_diagram:
+    editorial_angle: "Break down spatial matchups, stints, or tactical shifts behind the scoreline."
+    visual_mode: "diagram_tactical"
+    motion_profile: "static_hud"
+    guidance_prompt: >
+      Highlight the structural shift (lineup, spell, tire stint, or pressing zone) supported by
+      verified match telemetry and explain how it swung momentum.
+    cta_variants:
+      - "Subscribe for daily tactical and telemetry breakdowns."
+      - "Save this breakdown for the rematch."
+
+  prediction_scorecard:
+    editorial_angle: "Show what the result changes next in standings, qualification, or title odds."
+    visual_mode: "scorecard_table"
+    motion_profile: "vertical_pan"
+    guidance_prompt: >
+      Compare pre-match/previous standing against the updated math, then spell out the exact
+      upcoming scenario needed for qualification or the championship.
+    cta_variants:
+      - "Follow as we track every mathematical twist to the final matchday."
+      - "Who closes out the table from here? Comment your prediction."
+
+  rumour_check:
+    editorial_angle: "Test transfer or lineup reports against verified squad metrics and contract reality."
+    visual_mode: "split_comparison"
+    motion_profile: "subtle_drift"
+    guidance_prompt: >
+      Explicitly frame unconfirmed moves as reported speculation, then weigh them purely against
+      verified performance, age, or role statistics from the club/team record.
+    cta_variants:
+      - "Follow for fact-checked transfer and paddock reality checks."
+      - "Does the statistical fit make sense? Share your view below."

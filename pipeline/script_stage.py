@@ -111,10 +111,16 @@ class ScriptPipelineStage:
                     ledger_entities=ledger_entities,
                 )
 
-                # 3. Independent verifier pass (Section 6.9)
+                # 3. Independent cross-family verifier pass (Section 6.9)
+                excluded = (
+                    [candidate.writer_family]
+                    if candidate.writer_family and candidate.writer_family != "mock"
+                    else []
+                )
                 candidate.beats = await self.verifier.verify_script(
                     beats=candidate.beats,
                     facts_by_id=facts_by_id,
+                    excluded_families=excluded,
                 )
             except (StopIteration, StopAsyncIteration, AllProvidersFailedError) as exc:
                 if best_script is not None:

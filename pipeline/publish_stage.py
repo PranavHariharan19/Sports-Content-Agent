@@ -26,6 +26,7 @@ logger = get_logger(__name__)
 
 ELIGIBLE_PUBLISH_STATUSES = {
     JobStatus.VIDEO_APPROVED,
+    JobStatus.POLICY_CLEARED,
     JobStatus.PUBLISHED,
 }
 

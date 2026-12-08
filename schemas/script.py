@@ -44,7 +44,9 @@ class GeneratedScript(BaseModel):
     total_words: int = 0
     estimated_duration_seconds: float = 0.0
     model_used: str = "gemini-2.5-flash"
+    writer_family: Optional[str] = None
     verifier_model_used: str = "openai/gpt-oss-120b"
+    format_id: str = "stat_deep_dive"
     lint_passed: bool = True
     all_supported: bool = True
     is_approved: bool = False

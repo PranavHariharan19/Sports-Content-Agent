@@ -94,16 +94,42 @@ class LLMRouter:
             timeout_seconds=self.config.timeout_seconds,
         )
 
+    @staticmethod
+    def infer_model_family(provider_name: str, model_name: str, configured_family: Optional[str] = None) -> str:
+        """Infer normalized model family for cross-family writer/verifier isolation."""
+        if configured_family:
+            return configured_family.lower()
+        low_model = (model_name or "").lower()
+        low_prov = (provider_name or "").lower()
+        if "mock" in low_prov or "mock" in low_model:
+            return "mock"
+        if "gemini" in low_model or "gemma" in low_model or low_prov == "gemini":
+            return "google"
+        if "gpt-oss" in low_model or "gpt-" in low_model or "openai" in low_model:
+            return "openai_oss"
+        if "claude" in low_model or "anthropic" in low_model:
+            return "anthropic"
+        if "llama" in low_model:
+            return "meta_llama"
+        if "phi" in low_model:
+            return "microsoft_phi"
+        return low_prov or "unknown"
+
     def get_provider(self, name: str) -> Optional[BaseLLMProvider]:
         return self.providers.get(name)
 
     async def generate(self, request: LLMRequest) -> LLMResponse:
         """Route request through fallback chain with caching and quota tracking."""
-        fallback_chain = list(self.config.fallback_order)
-        if request.preferred_provider and request.preferred_provider in self.providers:
-            fallback_chain = [request.preferred_provider] + [
-                p for p in fallback_chain if p != request.preferred_provider
-            ]
+        if request.strict_provider:
+            fallback_chain = [request.strict_provider] if request.strict_provider in self.providers else []
+        else:
+            fallback_chain = list(self.config.fallback_order)
+            if request.preferred_provider and request.preferred_provider in self.providers:
+                fallback_chain = [request.preferred_provider] + [
+                    p for p in fallback_chain if p != request.preferred_provider
+                ]
+
+        excluded_families = {f.lower() for f in (request.excluded_families or []) if f}
         errors: List[str] = []
 
         for provider_name in fallback_chain:
@@ -116,16 +142,41 @@ class LLMRouter:
                 logger.debug("Provider '%s' is not available (missing credentials), skipping", provider_name)
                 continue
 
+            provider_cfg = self.config.providers.get(provider_name)
+            if request.require_autonomous_eligible and provider_cfg and not provider_cfg.autonomous_eligible:
+                logger.info("Skipping non-autonomous-eligible provider '%s'", provider_name)
+                errors.append(f"{provider_name}: excluded (not autonomous_eligible)")
+                continue
+
             # Only apply an explicit request.model override when no preferred_provider is set
             # or when targeting the preferred provider itself (avoid poisoning fallback providers).
-            if request.model and (not request.preferred_provider or request.preferred_provider == provider_name):
+            if request.model and (
+                request.strict_provider == provider_name
+                or not request.preferred_provider
+                or request.preferred_provider == provider_name
+            ):
                 model_name = request.model
             else:
                 model_name = provider.default_model
+
+            family = self.infer_model_family(
+                provider_name=provider_name,
+                model_name=model_name,
+                configured_family=provider_cfg.model_family if provider_cfg else None,
+            )
+            if excluded_families and family in excluded_families:
+                logger.info(
+                    "Skipping provider '%s' (%s): model family '%s' is excluded",
+                    provider_name,
+                    model_name,
+                    family,
+                )
+                errors.append(f"{provider_name}: model family '{family}' excluded for isolation")
+                continue
+
             effective_request = request.model_copy(update={"model": model_name})
 
             # Check daily quota
-            provider_cfg = self.config.providers.get(provider_name)
             daily_limit = provider_cfg.daily_request_limit if provider_cfg else 1000
             if not self.usage_tracker.can_make_request(provider_name, model_name, daily_limit):
                 logger.warning(
@@ -141,6 +192,8 @@ class LLMRouter:
                 cache_key = effective_request.compute_cache_key(provider=provider_name, effective_model=model_name)
                 cached_res = self.cache.get(cache_key)
                 if cached_res:
+                    if not cached_res.model_family:
+                        cached_res = cached_res.model_copy(update={"model_family": family})
                     return cached_res
 
             # Try generating with retries
@@ -158,6 +211,8 @@ class LLMRouter:
                         retries,
                     )
                     response = await provider.generate(effective_request)
+                    if not response.model_family:
+                        response = response.model_copy(update={"model_family": family})
 
                     # Record usage and cache
                     self.usage_tracker.record_usage(

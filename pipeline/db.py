@@ -1,6 +1,9 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import hashlib
+import hmac
 import json
+import os
 from pathlib import Path
 import sqlite3
 from typing import Any, Dict, Generator, List, Optional
@@ -171,7 +174,103 @@ CREATE INDEX IF NOT EXISTS idx_facts_status ON facts(corroboration_status);
 CREATE INDEX IF NOT EXISTS idx_conflicts_job_id ON conflicts(job_id);
 CREATE INDEX IF NOT EXISTS idx_scripts_job_id ON scripts(job_id);
 CREATE INDEX IF NOT EXISTS idx_media_assets_job_id ON media_assets(job_id);
+
+CREATE TABLE IF NOT EXISTS insights (
+    insight_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL,
+    insight_type TEXT NOT NULL,
+    headline TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    surprise_score REAL NOT NULL DEFAULT 0.0,
+    provenance_json TEXT NOT NULL DEFAULT '{}',
+    metrics_json TEXT NOT NULL DEFAULT '{}',
+    selected_format TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (job_id) REFERENCES jobs(job_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS rights_ledger (
+    rights_id TEXT PRIMARY KEY,
+    asset_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    license_spdx TEXT NOT NULL,
+    commercial_allowed INTEGER NOT NULL DEFAULT 0,
+    attribution_required INTEGER NOT NULL DEFAULT 1,
+    attribution_text TEXT,
+    share_alike INTEGER NOT NULL DEFAULT 0,
+    depicts_identifiable_person INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (job_id) REFERENCES jobs(job_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS publish_history (
+    job_id TEXT PRIMARY KEY,
+    sport TEXT NOT NULL,
+    format_id TEXT NOT NULL,
+    headline TEXT NOT NULL,
+    script_text TEXT NOT NULL,
+    entities_json TEXT NOT NULL DEFAULT '[]',
+    insight_type TEXT,
+    decision TEXT NOT NULL,
+    reason TEXT,
+    contains_synthetic_media INTEGER NOT NULL DEFAULT 1,
+    youtube_video_id TEXT,
+    published_at TEXT NOT NULL,
+    FOREIGN KEY (job_id) REFERENCES jobs(job_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS analytics_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    video_id TEXT NOT NULL,
+    job_id TEXT NOT NULL,
+    sport TEXT NOT NULL,
+    format_id TEXT NOT NULL,
+    insight_type TEXT,
+    views INTEGER NOT NULL DEFAULT 0,
+    avg_view_percentage REAL NOT NULL DEFAULT 0.0,
+    ctr REAL NOT NULL DEFAULT 0.0,
+    subscribers_gained INTEGER NOT NULL DEFAULT 0,
+    captured_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS historical_matches (
+    record_key TEXT PRIMARY KEY,
+    sport TEXT NOT NULL,
+    competition TEXT NOT NULL,
+    match_date TEXT NOT NULL,
+    team_or_player_1 TEXT NOT NULL,
+    team_or_player_2 TEXT,
+    winner TEXT,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    source_dataset TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_insights_job_id ON insights(job_id);
+CREATE INDEX IF NOT EXISTS idx_rights_job_id ON rights_ledger(job_id);
+CREATE INDEX IF NOT EXISTS idx_publish_history_time ON publish_history(published_at);
+CREATE INDEX IF NOT EXISTS idx_analytics_format ON analytics_snapshots(sport, format_id);
+CREATE INDEX IF NOT EXISTS idx_historical_sport_date ON historical_matches(sport, match_date);
 """
+
+_DEFAULT_DEV_SIGNING_KEY = b"sports-content-studio-local-dev-snapshot-key-v1"
+
+
+def get_snapshot_signing_key() -> bytes:
+    """Resolve HMAC key for snapshot signing/verification from env or dev fallback."""
+    secret = os.environ.get("SNAPSHOT_SIGNING_SECRET", "").strip()
+    if secret:
+        return secret.encode("utf-8")
+    return _DEFAULT_DEV_SIGNING_KEY
+
+
+def compute_snapshot_hmac(payload: Dict[str, Any], key: Optional[bytes] = None) -> str:
+    """Compute canonical HMAC-SHA256 hex digest over snapshot body excluding 'signature'."""
+    canonical = {k: v for k, v in payload.items() if k != "signature"}
+    encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return hmac.new(key or get_snapshot_signing_key(), encoded, hashlib.sha256).hexdigest()
 
 
 class DatabaseManager:
@@ -1157,8 +1256,8 @@ class DatabaseManager:
                 ).fetchall()
             ]
 
-        return {
-            "version": 1,
+        snap = {
+            "version": 2,
             "job": dict(job_row),
             "stage_runs": stage_runs,
             "sources": sources,
@@ -1167,12 +1266,34 @@ class DatabaseManager:
             "scripts": scripts,
             "media_assets": media_assets,
         }
+        snap["signature"] = compute_snapshot_hmac(snap)
+        return snap
 
-    def restore_job_snapshot(self, snapshot: Dict[str, Any], force: bool = False) -> bool:
-        """Restore a serialized job snapshot into SQLite idempotently. Returns True if applied."""
+    def restore_job_snapshot(
+        self,
+        snapshot: Dict[str, Any],
+        force: bool = False,
+        verify_signature: bool = True,
+    ) -> bool:
+        """Verify HMAC signature & server invariants and restore a snapshot into SQLite."""
         job_data = snapshot.get("job")
         if not isinstance(job_data, dict) or not job_data.get("job_id"):
             raise ValueError("Invalid job snapshot payload: missing job.job_id")
+
+        if verify_signature:
+            provided_sig = str(snapshot.get("signature") or "").strip()
+            if not provided_sig:
+                raise PermissionError("Unsigned snapshot rejected: missing cryptographic signature")
+            expected_sig = compute_snapshot_hmac(snapshot)
+            if not hmac.compare_digest(provided_sig, expected_sig):
+                raise PermissionError("Snapshot signature verification failed (tampered payload)")
+
+        # Validate enums server-side so forged status/sport strings cannot enter SQLite
+        try:
+            SportType(str(job_data.get("sport", "")))
+            JobStatus(str(job_data.get("status", "")))
+        except ValueError as e:
+            raise ValueError(f"Invalid snapshot job enum field: {e}") from e
 
         job_id = str(job_data["job_id"])
         snap_stages = snapshot.get("stage_runs", [])
@@ -1299,6 +1420,245 @@ class DatabaseManager:
 
         logger.info("Restored job snapshot for %s (%d stages)", job_id, len(snap_stages))
         return True
+
+    # --- Autonomous Insights, Rights, Publish History, Analytics & Historical Data ---
+
+    def save_insights(self, job_id: str, insight_rows: List[Dict[str, Any]]) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self.get_connection() as conn:
+            conn.execute("DELETE FROM insights WHERE job_id = ?", (job_id,))
+            for row in insight_rows:
+                conn.execute(
+                    """INSERT OR REPLACE INTO insights (
+                           insight_id, job_id, insight_type, headline, summary, surprise_score,
+                           provenance_json, metrics_json, selected_format, created_at
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        row["insight_id"],
+                        job_id,
+                        row["insight_type"],
+                        row["headline"],
+                        row["summary"],
+                        float(row.get("surprise_score", 0.0)),
+                        json.dumps(row.get("provenance", {})),
+                        json.dumps(row.get("metrics", {})),
+                        row.get("selected_format"),
+                        row.get("created_at", now),
+                    ),
+                )
+
+    def get_insights_for_job(self, job_id: str) -> List[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM insights WHERE job_id = ? ORDER BY surprise_score DESC",
+                (job_id,),
+            ).fetchall()
+        out: List[Dict[str, Any]] = []
+        for r in rows:
+            d = dict(r)
+            d["provenance"] = json.loads(d.pop("provenance_json", "{}") or "{}")
+            d["metrics"] = json.loads(d.pop("metrics_json", "{}") or "{}")
+            out.append(d)
+        return out
+
+    def save_rights_records(self, job_id: str, records: List[Dict[str, Any]]) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self.get_connection() as conn:
+            conn.execute("DELETE FROM rights_ledger WHERE job_id = ?", (job_id,))
+            for rec in records:
+                conn.execute(
+                    """INSERT OR REPLACE INTO rights_ledger (
+                           rights_id, asset_id, job_id, source_url, provider, license_spdx,
+                           commercial_allowed, attribution_required, attribution_text,
+                           share_alike, depicts_identifiable_person, created_at
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        rec["rights_id"],
+                        rec["asset_id"],
+                        job_id,
+                        rec["source_url"],
+                        rec["provider"],
+                        rec["license_spdx"],
+                        1 if rec.get("commercial_allowed") else 0,
+                        1 if rec.get("attribution_required", True) else 0,
+                        rec.get("attribution_text"),
+                        1 if rec.get("share_alike") else 0,
+                        1 if rec.get("depicts_identifiable_person") else 0,
+                        rec.get("created_at", now),
+                    ),
+                )
+
+    def get_rights_for_job(self, job_id: str) -> List[Dict[str, Any]]:
+        with self.get_connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM rights_ledger WHERE job_id = ? ORDER BY rights_id ASC",
+                (job_id,),
+            ).fetchall()
+        return [
+            {
+                **dict(r),
+                "commercial_allowed": bool(r["commercial_allowed"]),
+                "attribution_required": bool(r["attribution_required"]),
+                "share_alike": bool(r["share_alike"]),
+                "depicts_identifiable_person": bool(r["depicts_identifiable_person"]),
+            }
+            for r in rows
+        ]
+
+    def record_publish_history(self, entry: Dict[str, Any]) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self.get_connection() as conn:
+            conn.execute(
+                """INSERT OR REPLACE INTO publish_history (
+                       job_id, sport, format_id, headline, script_text, entities_json,
+                       insight_type, decision, reason, contains_synthetic_media,
+                       youtube_video_id, published_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    entry["job_id"],
+                    entry["sport"],
+                    entry.get("format_id", "stat_deep_dive"),
+                    entry["headline"],
+                    entry.get("script_text", ""),
+                    json.dumps(entry.get("entities", [])),
+                    entry.get("insight_type"),
+                    entry["decision"],
+                    entry.get("reason"),
+                    1 if entry.get("contains_synthetic_media", True) else 0,
+                    entry.get("youtube_video_id"),
+                    entry.get("published_at", now),
+                ),
+            )
+
+    def list_recent_publishes(self, days: int = 60, decisions: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+        from datetime import timedelta
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        with self.get_connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM publish_history WHERE published_at >= ? ORDER BY published_at DESC",
+                (cutoff,),
+            ).fetchall()
+        out: List[Dict[str, Any]] = []
+        allowed = set(decisions) if decisions else None
+        for r in rows:
+            if allowed and r["decision"] not in allowed:
+                continue
+            d = dict(r)
+            d["entities"] = json.loads(d.pop("entities_json", "[]") or "[]")
+            d["contains_synthetic_media"] = bool(d["contains_synthetic_media"])
+            out.append(d)
+        return out
+
+    def count_publishes_since(self, since_iso: str) -> int:
+        with self.get_connection() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM publish_history WHERE decision = 'publish' AND published_at >= ?",
+                (since_iso,),
+            ).fetchone()
+        return int(row["cnt"] if row else 0)
+
+    def save_analytics_snapshot(self, metrics: Dict[str, Any]) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self.get_connection() as conn:
+            conn.execute(
+                """INSERT INTO analytics_snapshots (
+                       video_id, job_id, sport, format_id, insight_type,
+                       views, avg_view_percentage, ctr, subscribers_gained, captured_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    metrics["video_id"],
+                    metrics["job_id"],
+                    metrics["sport"],
+                    metrics["format_id"],
+                    metrics.get("insight_type"),
+                    int(metrics.get("views", 0)),
+                    float(metrics.get("avg_view_percentage", 0.0)),
+                    float(metrics.get("ctr", 0.0)),
+                    int(metrics.get("subscribers_gained", 0)),
+                    metrics.get("captured_at", now),
+                ),
+            )
+
+    def get_format_performance(self, sport: Optional[str] = None) -> Dict[str, Dict[str, float]]:
+        with self.get_connection() as conn:
+            if sport:
+                rows = conn.execute(
+                    """SELECT format_id, COUNT(*) AS samples, AVG(avg_view_percentage) AS avg_ret,
+                              AVG(ctr) AS avg_ctr, SUM(views) AS total_views,
+                              SUM(subscribers_gained) AS total_subs
+                       FROM analytics_snapshots WHERE sport = ? GROUP BY format_id""",
+                    (sport,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """SELECT format_id, COUNT(*) AS samples, AVG(avg_view_percentage) AS avg_ret,
+                              AVG(ctr) AS avg_ctr, SUM(views) AS total_views,
+                              SUM(subscribers_gained) AS total_subs
+                       FROM analytics_snapshots GROUP BY format_id""",
+                ).fetchall()
+        return {
+            r["format_id"]: {
+                "samples": float(r["samples"]),
+                "avg_view_percentage": round(float(r["avg_ret"] or 0.0), 2),
+                "ctr": round(float(r["avg_ctr"] or 0.0), 4),
+                "total_views": float(r["total_views"] or 0),
+                "subscribers_gained": float(r["total_subs"] or 0),
+            }
+            for r in rows
+        }
+
+    def upsert_historical_matches(self, records: List[Dict[str, Any]]) -> int:
+        now = datetime.now(timezone.utc).isoformat()
+        with self.get_connection() as conn:
+            for rec in records:
+                conn.execute(
+                    """INSERT OR REPLACE INTO historical_matches (
+                           record_key, sport, competition, match_date,
+                           team_or_player_1, team_or_player_2, winner,
+                           payload_json, source_dataset, updated_at
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        rec["record_key"],
+                        rec["sport"],
+                        rec["competition"],
+                        rec["match_date"],
+                        rec["team_or_player_1"],
+                        rec.get("team_or_player_2"),
+                        rec.get("winner"),
+                        json.dumps(rec.get("payload", {})),
+                        rec["source_dataset"],
+                        rec.get("updated_at", now),
+                    ),
+                )
+        return len(records)
+
+    def query_historical_matches(
+        self,
+        sport: str,
+        entity: Optional[str] = None,
+        competition: Optional[str] = None,
+        limit: int = 100,
+    ) -> List[Dict[str, Any]]:
+        query = "SELECT * FROM historical_matches WHERE sport = ?"
+        params: List[Any] = [sport]
+        if competition:
+            query += " AND LOWER(competition) = LOWER(?)"
+            params.append(competition)
+        if entity:
+            query += " AND (LOWER(team_or_player_1) LIKE LOWER(?) OR LOWER(COALESCE(team_or_player_2, '')) LIKE LOWER(?))"
+            like = f"%{entity}%"
+            params.extend([like, like])
+        query += " ORDER BY match_date DESC LIMIT ?"
+        params.append(limit)
+        with self.get_connection() as conn:
+            rows = conn.execute(query, tuple(params)).fetchall()
+        out: List[Dict[str, Any]] = []
+        for r in rows:
+            d = dict(r)
+            d["payload"] = json.loads(d.pop("payload_json", "{}") or "{}")
+            out.append(d)
+        return out
+
 
 
 

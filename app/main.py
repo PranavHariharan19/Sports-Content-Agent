@@ -178,10 +178,16 @@ def create_app(config: Optional[RootConfig] = None) -> FastAPI:
             if not isinstance(snap, dict):
                 continue
             try:
-                applied = db.restore_job_snapshot(snap, force=force)
+                applied = db.restore_job_snapshot(
+                    snap,
+                    force=force,
+                    verify_signature=cfg.autonomous.require_signed_snapshots,
+                )
                 jid = str((snap.get("job") or {}).get("job_id") or "")
                 if jid:
                     (restored_ids if applied else skipped_ids).append(jid)
+            except PermissionError as e:
+                raise HTTPException(status_code=403, detail=str(e))
             except ValueError as e:
                 raise HTTPException(status_code=400, detail=str(e))
         return {"restored": restored_ids, "skipped": skipped_ids}

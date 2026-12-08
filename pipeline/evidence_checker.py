@@ -8,6 +8,23 @@ from schemas.sources import StoredSource
 
 logger = get_logger(__name__)
 
+_NEGATION_RE = re.compile(
+    r"\b(?:not|never|no|none|neither|nor|didn't|did not|doesn't|does not|won't|will not|"
+    r"can't|cannot|couldn't|failed to|ruled out|denied|cancelled|canceled|without|unbeaten)\b",
+    re.IGNORECASE,
+)
+
+_NEGATION_STRICT_RE = re.compile(
+    r"\b(?:not|never|no|didn't|did not|doesn't|does not|won't|will not|"
+    r"can't|cannot|couldn't|failed to|ruled out|denied|cancelled|canceled)\b",
+    re.IGNORECASE,
+)
+
+_ASYMMETRIC_VERBS = (
+    "beat", "defeated", "thrashed", "edged", "overtook", "replaced",
+    "signed", "sacked", "dropped", "eliminated", "beaten",
+)
+
 COMMON_WORDS = {
     "The", "A", "An", "In", "On", "At", "To", "For", "With", "After", "Before",
     "And", "Or", "He", "She", "They", "It", "Three", "Two", "One", "Match",
@@ -83,8 +100,8 @@ class DeterministicEvidenceChecker:
             if num not in quote_numbers:
                 return f"Number '{num}' in claim does not appear in evidence quote"
 
-        # 2. Check proper nouns / capitalized names
-        words_in_claim = re.findall(r"\b[A-Z][a-z]{2,}\b", claim)
+        # 2. Check proper nouns / capitalized names (including CamelCase like McLaren, DeBruyne)
+        words_in_claim = re.findall(r"\b[A-Z][A-Za-z]{2,}\b", claim)
         # Exclude first word if it is a common sentence starter or grammatical word
         first_word = words_in_claim[0] if words_in_claim and claim.startswith(words_in_claim[0]) else None
 
@@ -110,6 +127,35 @@ class DeterministicEvidenceChecker:
 
             if not has_coreference:
                 return f"Proper noun '{pn}' in claim does not appear in evidence quote"
+
+        # 3. Negation / polarity check between claim and evidence quote
+        claim_neg = bool(_NEGATION_STRICT_RE.search(claim))
+        quote_neg = bool(_NEGATION_STRICT_RE.search(quote))
+        if claim_neg != quote_neg:
+            return "Polarity mismatch between claim and evidence quote (affirmed vs negated)"
+
+        # 4. Asymmetric directional role-order check (catches "Arsenal beat Chelsea" vs "Chelsea beat Arsenal")
+        if len(words_in_claim) >= 2:
+            c_low = claim.lower()
+            q_low = clean_quote_lower
+            entities_ordered = [
+                pn for pn in words_in_claim
+                if pn not in COMMON_WORDS and pn.lower() in q_low
+            ]
+            # Deduplicate preserving order
+            seen_ents: List[str] = []
+            for e in entities_ordered:
+                if e.lower() not in seen_ents:
+                    seen_ents.append(e.lower())
+            if len(seen_ents) >= 2:
+                e1, e2 = seen_ents[0], seen_ents[1]
+                for verb in _ASYMMETRIC_VERBS:
+                    claim_dir = re.search(rf"\b{re.escape(e1)}\b[^.!?]{{0,40}}\b{verb}\b[^.!?]{{0,40}}\b{re.escape(e2)}\b", c_low)
+                    if claim_dir:
+                        quote_same = re.search(rf"\b{re.escape(e1)}\b[^.!?]{{0,40}}\b{verb}\b[^.!?]{{0,40}}\b{re.escape(e2)}\b", q_low)
+                        quote_swapped = re.search(rf"\b{re.escape(e2)}\b[^.!?]{{0,40}}\b{verb}\b[^.!?]{{0,40}}\b{re.escape(e1)}\b", q_low)
+                        if quote_swapped and not quote_same:
+                            return f"Swapped subject/object roles around '{verb}': '{e1}' vs '{e2}' reversed in evidence quote"
 
         return None
 

@@ -13,6 +13,10 @@ class ExtractedFact(BaseModel):
     fact_type: FactType = FactType.OTHER
     normalized_entities: List[str] = Field(default_factory=list)
     normalized_value: Optional[str] = None
+    subject: Optional[str] = None
+    action: Optional[str] = None
+    object_entity: Optional[str] = None
+    polarity: str = "affirmed"
     source_id: str
     evidence_quote: str
     source_tier: SourceTier = SourceTier.UNKNOWN

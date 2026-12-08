@@ -502,9 +502,11 @@ class OfficialSportsDataService:
         self,
         football_client: Optional[FootballDataClient] = None,
         f1_client: Optional[JolpicaF1Client] = None,
+        allow_noncommercial_f1: bool = True,
     ):
         self.football = football_client or FootballDataClient()
         self.f1 = f1_client or JolpicaF1Client()
+        self.allow_noncommercial_f1 = allow_noncommercial_f1
 
     @staticmethod
     def is_official_api_url(url: str) -> bool:
@@ -520,7 +522,7 @@ class OfficialSportsDataService:
         """Fetch official Tier 1 candidates for the requested sport."""
         if sport == SportType.FOOTBALL and self.football.is_available():
             return await self.football.build_discovery_articles(max_age_hours=max_age_hours)
-        if sport == SportType.F1:
+        if sport == SportType.F1 and self.allow_noncommercial_f1:
             art = await self.f1.build_discovery_article(max_age_hours=max_age_hours)
             return [art] if art else []
         return []
@@ -551,7 +553,7 @@ class OfficialSportsDataService:
                 match_id=match_id,
             )
 
-        if sport == SportType.F1:
+        if sport == SportType.F1 and self.allow_noncommercial_f1:
             return await self.f1.build_grounding_source(
                 job_id=job_id,
                 headline=headline,

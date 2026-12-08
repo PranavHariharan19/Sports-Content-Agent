@@ -24,6 +24,8 @@ class ViralityBreakdown(BaseModel):
     star_weight_score: float = Field(default=0.0, ge=0.0, le=15.0, description="Star entity relevance weight (0-15)")
     pageview_interest_score: float = Field(default=0.0, ge=0.0, le=10.0, description="Wikipedia pageview velocity (0-10)")
     deterministic_score: float = Field(default=0.0, ge=0.0, le=100.0, description="Sum of deterministic scores (0-100)")
+    novelty_adjustment: float = Field(default=0.0, description="Novelty boost or topic-saturation penalty")
+    analytics_boost: float = Field(default=0.0, description="Feedback lift from historical YouTube retention")
     llm_emotion_score: Optional[float] = Field(default=None, ge=0.0, le=10.0, description="Optional LLM subjective controversy/emotion (0-10)")
     final_score: float = Field(default=0.0, ge=0.0, le=100.0, description="Final combined score (0-100)")
 

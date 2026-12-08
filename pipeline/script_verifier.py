@@ -48,16 +48,21 @@ class ScriptVerifier:
         llm_router: LLMRouter,
         verifier_model: Optional[str] = None,
         preferred_provider: Optional[str] = "groq",
+        strict_provider: Optional[str] = None,
+        require_autonomous_eligible: bool = True,
     ):
         self.router = llm_router
         self.verifier_model = verifier_model
         self.preferred_provider = preferred_provider
+        self.strict_provider = strict_provider
+        self.require_autonomous_eligible = require_autonomous_eligible
         self.last_model_used: Optional[str] = None
 
     async def verify_beat(
         self,
         beat: ScriptBeat,
         cited_facts: List[ExtractedFact],
+        excluded_families: Optional[List[str]] = None,
     ) -> ScriptBeat:
         """Verify a single script beat against its cited evidence quotes."""
         # Non-factual rhetorical beats (e.g. "Can you believe what happened?") with no claims pass by default
@@ -84,6 +89,9 @@ class ScriptVerifier:
             system_prompt=VERIFIER_SYSTEM_PROMPT,
             model=self.verifier_model,
             preferred_provider=self.preferred_provider,
+            strict_provider=self.strict_provider,
+            excluded_families=list(excluded_families or []),
+            require_autonomous_eligible=self.require_autonomous_eligible,
             temperature=0.0,
             response_schema={
                 "type": "object",
@@ -129,6 +137,7 @@ class ScriptVerifier:
         self,
         beats: List[ScriptBeat],
         facts_by_id: Dict[str, ExtractedFact],
+        excluded_families: Optional[List[str]] = None,
     ) -> List[ScriptBeat]:
         """Verify all beats in a script concurrently (bounded) preserving order."""
         sem = asyncio.Semaphore(4)
@@ -136,9 +145,9 @@ class ScriptVerifier:
         async def _verify_one(beat: ScriptBeat) -> ScriptBeat:
             cited = [facts_by_id[fid] for fid in beat.cited_fact_ids if fid in facts_by_id]
             if not beat.is_factual or not cited:
-                return await self.verify_beat(beat, cited)
+                return await self.verify_beat(beat, cited, excluded_families=excluded_families)
             async with sem:
-                return await self.verify_beat(beat, cited)
+                return await self.verify_beat(beat, cited, excluded_families=excluded_families)
 
         verified = await asyncio.gather(*(_verify_one(beat) for beat in beats))
         return list(verified)

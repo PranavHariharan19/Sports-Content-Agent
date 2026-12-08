@@ -322,8 +322,16 @@ class EvaluationHarness:
 
 def main():
     """CLI runner for offline evaluation suite."""
+    import argparse
+    parser = argparse.ArgumentParser(description="Run anti-hallucination offline evaluation suite")
+    parser.add_argument(
+        "--dataset",
+        default="tests/golden/data/frozen_stories.json",
+        help="Path to frozen or expanded benchmark JSON dataset",
+    )
+    args = parser.parse_args()
     harness = EvaluationHarness()
-    scorecard = harness.run_full_evaluation()
+    scorecard = harness.run_full_evaluation(args.dataset)
     report = harness.format_markdown_report(scorecard)
     print("\n" + report + "\n")
     if not scorecard.regression_passed:

@@ -12,12 +12,17 @@ class JobStatus(str, Enum):
     RANKED = "RANKED"
     TOPIC_CHOSEN = "TOPIC_CHOSEN"
     FACTS_VERIFIED = "FACTS_VERIFIED"
+    INSIGHTS_COMPUTED = "INSIGHTS_COMPUTED"
+    FORMAT_ROUTED = "FORMAT_ROUTED"
     SCRIPT_DRAFTED = "SCRIPT_DRAFTED"
     SCRIPT_APPROVED = "SCRIPT_APPROVED"
     MEDIA_READY = "MEDIA_READY"
     RENDERED = "RENDERED"
     VIDEO_APPROVED = "VIDEO_APPROVED"
+    POLICY_CLEARED = "POLICY_CLEARED"
     PUBLISHED = "PUBLISHED"
+    HELD = "HELD"
+    DROPPED = "DROPPED"
     FAILED = "FAILED"
 
 
@@ -26,13 +31,20 @@ class StageName(str, Enum):
     RANKING = "ranking"
     SOURCES = "sources"
     FACTS = "facts"
+    INSIGHTS = "insights"
+    FORMAT_ROUTE = "format_route"
     SCRIPT = "script"
     VERIFY = "verify"
+    ORIGINALITY = "originality"
     MEDIA = "media"
     VOICE = "voice"
     CAPTIONS = "captions"
     RENDER = "render"
+    POLICY = "policy"
+    PUBLISH_DECISION = "publish_decision"
     PUBLISH = "publish"
+    UPLOAD = "upload"
+    ANALYTICS = "analytics"
 
 
 class SourceTier(str, Enum):

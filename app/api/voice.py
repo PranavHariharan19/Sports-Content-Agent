@@ -123,7 +123,20 @@ async def generate_voice(
         raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
 
     voice_override = payload.voice_override if payload else None
-    stage = VoicePipelineStage(db=db, state_machine=sm, renders_dir=cfg.app.renders_dir)
+    auto_cfg = cfg.autonomous
+    vg = VoiceGenerator(
+        voice=voice_override or "en-GB-RyanNeural",
+        strict_commercial=bool(auto_cfg.enabled and auto_cfg.commercial_mode),
+        allow_noncommercial_tts=bool(auto_cfg.allow_noncommercial_tts),
+        allow_offline_fallback=not bool(auto_cfg.enabled),
+        backend=auto_cfg.tts_backend,
+    )
+    stage = VoicePipelineStage(
+        db=db,
+        voice_generator=vg,
+        state_machine=sm,
+        renders_dir=cfg.app.renders_dir,
+    )
 
     try:
         result = await stage.process_voice_and_captions(

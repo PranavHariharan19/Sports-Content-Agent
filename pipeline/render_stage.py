@@ -137,7 +137,12 @@ class RenderPipelineStage:
 
         return audio_path, ass_path, voice_duration
 
-    def _build_segments(self, assets: List[MediaAsset], voice_duration: float) -> Tuple[List[RenderSegment], float]:
+    def _build_segments(
+        self,
+        assets: List[MediaAsset],
+        voice_duration: float,
+        motion_profile: str = "subtle_drift",
+    ) -> Tuple[List[RenderSegment], float]:
         """Build ordered beat visual segments and ensure total visual span covers the voice track."""
         sorted_assets = sorted(assets, key=lambda a: a.beat_id)
         segments: List[RenderSegment] = []
@@ -150,8 +155,14 @@ class RenderPipelineStage:
             dur = max(0.25, (asset.end_ms - asset.start_ms) / 1000.0 if asset.end_ms > asset.start_ms else asset.duration_seconds)
             if asset.media_type == MediaType.GRAPHIC or asset.source_provider == "pil_cta_card":
                 effect = "cta_animate"
-            elif asset.media_type == MediaType.STAT_CARD:
-                effect = "subtle_zoom"
+            elif asset.source_provider == "first_party_chart" or asset.media_type == MediaType.STAT_CARD:
+                effect = "static_hud" if motion_profile == "static_hud" else (
+                    "vertical_pan" if motion_profile == "vertical_pan" and idx % 2 == 1 else "subtle_zoom"
+                )
+            elif motion_profile == "vertical_pan":
+                effect = "vertical_pan" if idx % 2 == 0 else "zoom_out"
+            elif motion_profile == "clean_cut":
+                effect = "static_hud"
             else:
                 effect = "zoom_in" if idx % 2 == 0 else "zoom_out"
 
@@ -213,16 +224,30 @@ class RenderPipelineStage:
                 cmd.extend(["-i", seg.image_path])
                 if seg.effect == "zoom_out":
                     z_expr = f"max(1.06-0.06*(on/{frames}),1.0)"
+                    x_expr = "iw/2-(iw/zoom/2)"
+                    y_expr = "ih/2-(ih/zoom/2)"
+                elif seg.effect == "vertical_pan":
+                    z_expr = "1.06"
+                    x_expr = "iw/2-(iw/zoom/2)"
+                    y_expr = f"(ih-ih/zoom)*min(1.0,on/{frames})"
+                elif seg.effect == "static_hud":
+                    z_expr = "1.0"
+                    x_expr = "iw/2-(iw/zoom/2)"
+                    y_expr = "ih/2-(ih/zoom/2)"
                 elif seg.effect in ("subtle_zoom", "cta_animate"):
                     z_expr = f"min(1.0+0.03*(on/{frames}),1.03)"
+                    x_expr = "iw/2-(iw/zoom/2)"
+                    y_expr = "ih/2-(ih/zoom/2)"
                 else:
                     z_expr = f"min(1.0+0.06*(on/{frames}),1.06)"
+                    x_expr = "iw/2-(iw/zoom/2)"
+                    y_expr = "ih/2-(ih/zoom/2)"
 
                 # 1280x2276 (>1080x1920 by >1.18x) keeps zoom sharp while cutting Lambda RAM ~40%
                 chain = (
                     f"[{idx}:v]scale=1280:2276:force_original_aspect_ratio=increase,"
                     f"crop=1280:2276,setsar=1,"
-                    f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+                    f"zoompan=z='{z_expr}':x='{x_expr}':y='{y_expr}':"
                     f"d={frames}:s=1080x1920:fps={fps},setpts=PTS-STARTPTS,format=yuv420p[v{idx}]"
                 )
             else:
@@ -359,7 +384,14 @@ class RenderPipelineStage:
             await self._recover_serverless_inputs_if_missing(job_id, assets)
 
         audio_path, ass_path, voice_duration = self._resolve_audio_and_ass(job_id)
-        segments, duration_seconds = self._build_segments(assets, voice_duration)
+        motion_profile = "subtle_drift"
+        fmt_run = self.db.get_latest_stage_run(job_id=job_id, stage_name=StageName.FORMAT_ROUTE)
+        if fmt_run and fmt_run.status == "COMPLETED":
+            try:
+                motion_profile = json.loads(fmt_run.output_json or "{}").get("motion_profile") or "subtle_drift"
+            except Exception:
+                motion_profile = "subtle_drift"
+        segments, duration_seconds = self._build_segments(assets, voice_duration, motion_profile=motion_profile)
 
         job_render_dir = self.renders_dir / job_id
         job_render_dir.mkdir(parents=True, exist_ok=True)

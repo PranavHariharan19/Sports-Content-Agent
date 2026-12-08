@@ -30,10 +30,13 @@ class ProviderSettings(BaseModel):
     daily_request_limit: int = 1000
     rpm_limit: int = 15
     base_url: Optional[str] = None
+    model_family: Optional[str] = None
+    autonomous_eligible: bool = True
+    free_tier_trains_on_data: bool = False
 
 
 class LLMConfig(BaseModel):
-    fallback_order: List[str] = Field(default_factory=lambda: ["gemini", "groq", "openrouter", "ollama"])
+    fallback_order: List[str] = Field(default_factory=lambda: ["groq", "openrouter", "gemini", "ollama"])
     cache_enabled: bool = True
     timeout_seconds: float = 30.0
     max_retries_per_provider: int = 2
@@ -49,6 +52,31 @@ class PipelineConfig(BaseModel):
     max_words: int = 120
     fuzzy_evidence_threshold: float = 0.85
     max_script_retries: int = 3
+
+
+class OriginalityConfig(BaseModel):
+    max_source_ngram_overlap: float = 0.45
+    max_source_semantic_sim: float = 0.72
+    max_channel_similarity: float = 0.78
+    lookback_days: int = 60
+    entity_cooldown_hours: int = 48
+
+
+class AutonomousConfig(BaseModel):
+    """Zero-cost, monetization-aligned autonomous control flags."""
+    enabled: bool = False
+    commercial_mode: bool = True
+    allow_noncommercial_tts: bool = False
+    allow_noncommercial_f1: bool = False
+    allow_reddit_discovery: bool = False
+    allow_weak_llm_fallback: bool = False
+    enforce_cross_family_verifier: bool = True
+    single_source_policy: str = "exclude"  # "exclude" | "require_spoken_attribution"
+    max_daily_publishes: int = 1
+    min_insight_score: float = 40.0
+    dry_run_upload: bool = True
+    require_signed_snapshots: bool = True
+    tts_backend: str = "auto"  # "auto" | "azure_f0" | "kokoro" | "piper" | "edge_tts"
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -73,6 +101,8 @@ class RootConfig(BaseModel):
     brand: BrandConfig = Field(default_factory=BrandConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     pipeline: PipelineConfig = Field(default_factory=PipelineConfig)
+    originality: OriginalityConfig = Field(default_factory=OriginalityConfig)
+    autonomous: AutonomousConfig = Field(default_factory=AutonomousConfig)
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "RootConfig":

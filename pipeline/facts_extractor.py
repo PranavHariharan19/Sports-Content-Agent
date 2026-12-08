@@ -29,6 +29,10 @@ Extract atomic facts from the provided text into a JSON array of objects with th
     "fact_type": "score" | "date" | "name" | "number" | "quote" | "transfer" | "injury" | "record" | "ranking" | "other",
     "normalized_entities": ["Entity1", "Entity2"],
     "normalized_value": "3-1" or "58" or "2026-11-16" or null,
+    "subject": "primary actor/team",
+    "action": "verb/predicate",
+    "object_entity": "target/opponent or null",
+    "polarity": "affirmed" | "negated",
     "evidence_quote": "VERBATIM EXACT substring from the text supporting this claim"
   }}
 ]
@@ -69,6 +73,10 @@ class FactsExtractor:
                         "fact_type": {"type": "string"},
                         "normalized_entities": {"type": "array", "items": {"type": "string"}},
                         "normalized_value": {"type": "string"},
+                        "subject": {"type": "string"},
+                        "action": {"type": "string"},
+                        "object_entity": {"type": "string"},
+                        "polarity": {"type": "string"},
                         "evidence_quote": {"type": "string"},
                     },
                     "required": ["claim", "fact_type", "evidence_quote"],
@@ -138,6 +146,11 @@ class FactsExtractor:
                     normalized_value=norm_val,
                     published_at=source.published_at,
                 )
+                fact.subject = (item.get("subject") or "").strip() or None
+                fact.action = (item.get("action") or "").strip() or None
+                fact.object_entity = (item.get("object_entity") or "").strip() or None
+                pol = str(item.get("polarity") or "affirmed").strip().lower()
+                fact.polarity = pol if pol in ("affirmed", "negated") else "affirmed"
                 facts.append(fact)
 
             logger.info("Extracted %d candidate facts from source %s (%s)", len(facts), source.source_id, source.domain)

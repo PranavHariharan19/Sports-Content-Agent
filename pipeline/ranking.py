@@ -25,12 +25,51 @@ class ViralityRankingEngine:
         llm_router: Optional[LLMRouter] = None,
         pageviews_client: Optional[WikipediaPageviewsClient] = None,
         trends_client: Optional[GoogleTrendsClient] = None,
+        db: Optional[Any] = None,
     ):
         self.trust_manager = trust_manager
         self.config = pipeline_config or PipelineConfig()
         self.llm_router = llm_router
         self.pageviews_client = pageviews_client or WikipediaPageviewsClient()
         self.trends_client = trends_client or GoogleTrendsClient()
+        self.db = db
+
+    def compute_novelty_and_analytics_adjustments(
+        self,
+        cluster: StoryCluster,
+        sport: SportType,
+    ) -> tuple[float, float]:
+        """Balance crowded stories with novelty boost & recent channel/analytics feedback."""
+        novelty_adj = 0.0
+        analytics_adj = 0.0
+
+        # Slightly penalize overcrowded mega-wire topics covered by >6 outlets; boost distinct mid-size analytical scoops
+        domain_cnt = len(cluster.independent_domains)
+        if 2 <= domain_cnt <= 4:
+            novelty_adj += 4.0
+        elif domain_cnt >= 7:
+            novelty_adj -= 5.0
+
+        if self.db is not None:
+            try:
+                recent_publishes = self.db.list_recent_publishes(days=14, decisions=["publish", "drop"])
+                cur_ents = {e.lower() for e in cluster.entities if e}
+                repeats = sum(
+                    1
+                    for r in recent_publishes
+                    if cur_ents & {str(pe).lower() for pe in (r.get("entities") or [])}
+                )
+                if repeats:
+                    novelty_adj -= min(20.0, repeats * 8.0)
+
+                perf = self.db.get_format_performance(sport=sport.value)
+                if perf:
+                    avg_ret = sum(v["avg_view_percentage"] for v in perf.values()) / len(perf)
+                    analytics_adj = round(max(-4.0, min(6.0, (avg_ret - 55.0) * 0.15)), 2)
+            except Exception:
+                pass
+
+        return round(novelty_adj, 2), round(analytics_adj, 2)
 
     def compute_recency_score(self, age_hours: float) -> float:
         """Calculate recency score (0-25) using linear decay over max_story_age_hours."""
@@ -177,7 +216,10 @@ class ViralityRankingEngine:
 
             deterministic_total = round(recency + sources + reddit + star + pageviews, 2)
             deterministic_total = min(100.0, max(0.0, deterministic_total))
-            final = round(deterministic_total, 1)
+            novelty_adj, analytics_adj = (0.0, 0.0)
+            if self.db is not None:
+                novelty_adj, analytics_adj = self.compute_novelty_and_analytics_adjustments(cluster, sport)
+            final = round(min(100.0, max(0.0, deterministic_total + novelty_adj + analytics_adj)), 1)
 
             cluster.virality = ViralityBreakdown(
                 recency_score=recency,
@@ -186,6 +228,8 @@ class ViralityRankingEngine:
                 star_weight_score=star,
                 pageview_interest_score=pageviews,
                 deterministic_score=deterministic_total,
+                novelty_adjustment=novelty_adj,
+                analytics_boost=analytics_adj,
                 llm_emotion_score=None,
                 final_score=final,
             )

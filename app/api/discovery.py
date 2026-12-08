@@ -9,6 +9,7 @@ from pipeline.db import DatabaseManager
 from pipeline.discovery import DiscoveryEngine
 from pipeline.ranking import ViralityRankingEngine
 from pipeline.sources_trust import SourceTrustManager
+from pipeline.sports_data import OfficialSportsDataService
 from pipeline.state_machine import PipelineStateMachine
 from schemas.common import JobStatus, SportType, StageName
 from schemas.config import RootConfig
@@ -56,14 +57,20 @@ async def _execute_discovery_for_sport(
         job_id = job.job_id
 
     trust_manager = SourceTrustManager()
+    auto_cfg = cfg.autonomous
+    enable_reddit = True if not (auto_cfg.enabled and auto_cfg.commercial_mode) else auto_cfg.allow_reddit_discovery
+    allow_nc_f1 = True if not (auto_cfg.enabled and auto_cfg.commercial_mode) else auto_cfg.allow_noncommercial_f1
     discovery_engine = DiscoveryEngine(
         trust_manager,
+        sports_data=OfficialSportsDataService(allow_noncommercial_f1=allow_nc_f1),
         enable_official_apis=(cfg.app.env != "test"),
+        enable_reddit=enable_reddit,
     )
     clustering_engine = StoryClusteringEngine(trust_manager)
     ranking_engine = ViralityRankingEngine(
         trust_manager=trust_manager,
         pipeline_config=cfg.pipeline,
+        db=db,
     )
 
     try:

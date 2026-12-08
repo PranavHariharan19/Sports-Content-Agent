@@ -45,11 +45,14 @@ class MediaFetcher:
         pixabay_api_key: Optional[str] = None,
         card_generator: Optional[MediaCardGenerator] = None,
         timeout: float = 5.0,
+        allow_share_alike: bool = True,
     ):
         self.pexels_api_key = pexels_api_key or os.getenv("PEXELS_API_KEY")
         self.pixabay_api_key = pixabay_api_key or os.getenv("PIXABAY_API_KEY")
         self.card_generator = card_generator or MediaCardGenerator()
         self.timeout = timeout
+        self.allow_share_alike = allow_share_alike
+        self.last_asset_rights: Optional[dict] = None
 
     def _fit_downloaded_image(self, temp_download: Path, output_path: Path) -> bool:
         """Fit downloaded image into 9:16 JPEG cleanly without letting corrupt files crash the stage."""
@@ -161,15 +164,35 @@ class MediaFetcher:
                     if not img_url:
                         continue
 
+                    ext = info.get("extmetadata") or {}
+                    lic_short = str((ext.get("LicenseShortName") or {}).get("value") or "").strip()
+                    lic_up = lic_short.upper()
+                    is_nc_nd = "-NC" in lic_up or "NONCOMMERCIAL" in lic_up or "-ND" in lic_up
+                    is_sa = "-SA" in lic_up or "SHAREALIKE" in lic_up or "BY-SA" in lic_up
+                    if is_nc_nd or (not self.allow_share_alike and is_sa):
+                        continue
+
+                    artist_raw = str((ext.get("Artist") or {}).get("value") or "").strip()
+                    artist_clean = re.sub(r"<[^>]+>", "", artist_raw).strip()
+                    desc_url = str(info.get("descriptionurl") or img_url)
+                    if artist_clean:
+                        attribution = f"Wikimedia Commons // {title} by {artist_clean} ({lic_short or 'CC'})"
+
                     mime_rank = 0 if mime in ("image/jpeg", "image/webp") else 1
                     search_idx = page_info.get("index", 9999)
-                    candidates.append((mime_rank, search_idx, img_url, title, attribution))
+                    candidates.append((mime_rank, search_idx, img_url, title, attribution, lic_short, desc_url))
 
                 candidates.sort(key=lambda c: (c[0], c[1]))
 
-                for _, _, img_url, title, attribution in candidates[:3]:
+                for _, _, img_url, title, attribution, lic_short, desc_url in candidates[:3]:
                     if await self._download_and_verify(client, img_url, dest_path, headers):
-                        logger.info("Found Wikimedia Commons image for query '%s': %s", query, title)
+                        self.last_asset_rights = {
+                            "provider": "wikimedia",
+                            "raw_license": lic_short or "UNKNOWN",
+                            "source_url": desc_url,
+                            "attribution": attribution,
+                        }
+                        logger.info("Found Wikimedia Commons image for query '%s': %s (%s)", query, title, lic_short)
                         return "wikimedia", attribution
         except Exception as e:
             logger.debug("Wikimedia search error for '%s': %s", query, str(e))

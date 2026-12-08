@@ -10,6 +10,12 @@ from schemas.sources import StoredSource
 
 logger = get_logger(__name__)
 
+_NEGATION_CONFLICT_RE = re.compile(
+    r"\b(?:not|never|no|didn't|did not|doesn't|does not|won't|will not|"
+    r"can't|cannot|couldn't|failed to|ruled out|denied|cancelled|canceled)\b",
+    re.IGNORECASE,
+)
+
 HEDGING_KEYWORDS = {
     "rumor", "rumour", "target", "targets", "negotiating", "negotiation", "talks",
     "linked", "considering", "weighing", "injury", "doubt", "expected", "alleged",
@@ -79,7 +85,17 @@ class CorroborationEngine:
                 val2 = f2.normalized_value or self._extract_key_metric(f2.claim)
 
                 has_numeric_conflict = bool(val1 and val2 and val1 != val2 and f1.fact_type == f2.fact_type)
-                if has_numeric_conflict or is_pole_conflict:
+                has_polarity_conflict = bool(
+                    claim_sim >= 0.45
+                    and (bool(_NEGATION_CONFLICT_RE.search(c1_low)) != bool(_NEGATION_CONFLICT_RE.search(c2_low)))
+                )
+                has_role_swap_conflict = bool(
+                    f1.subject and f2.subject and f1.object_entity and f2.object_entity
+                    and f1.subject.lower() == f2.object_entity.lower()
+                    and f1.object_entity.lower() == f2.subject.lower()
+                    and (f1.action or "").lower() == (f2.action or "").lower()
+                )
+                if has_numeric_conflict or is_pole_conflict or has_polarity_conflict or has_role_swap_conflict:
                     # Found a conflict
                     f1.is_conflicted = True
                     f2.is_conflicted = True

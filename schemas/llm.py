@@ -16,6 +16,9 @@ class LLMRequest(BaseModel):
     system_prompt: Optional[str] = None
     model: Optional[str] = None
     preferred_provider: Optional[str] = None
+    strict_provider: Optional[str] = None
+    excluded_families: List[str] = Field(default_factory=list)
+    require_autonomous_eligible: bool = False
     temperature: float = 0.0
     max_tokens: Optional[int] = None
     response_schema: Optional[Dict[str, Any]] = None
@@ -39,6 +42,7 @@ class LLMResponse(BaseModel):
     text: str
     provider: str
     model: str
+    model_family: Optional[str] = None
     usage: TokenUsage = Field(default_factory=TokenUsage)
     cached: bool = False
     latency_seconds: float = 0.0

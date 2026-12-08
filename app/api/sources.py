@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.logging_config import get_logger
 from pipeline.db import DatabaseManager
 from pipeline.sources_stage import SourcesPipelineStage
+from pipeline.sports_data import OfficialSportsDataService
 from pipeline.state_machine import PipelineStateMachine
 from schemas.config import RootConfig
 from schemas.sources import SourceFetchResult, StoredSource
@@ -40,9 +41,12 @@ async def fetch_sources_for_job(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
+    auto_cfg = cfg.autonomous
+    allow_nc_f1 = True if not (auto_cfg.enabled and auto_cfg.commercial_mode) else auto_cfg.allow_noncommercial_f1
     stage = SourcesPipelineStage(
         db=db,
         state_machine=sm,
+        sports_data=OfficialSportsDataService(allow_noncommercial_f1=allow_nc_f1),
         enable_official_apis=(cfg.app.env != "test"),
     )
     try:

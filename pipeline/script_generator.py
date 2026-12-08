@@ -55,17 +55,31 @@ class ScriptGenerator:
     def __init__(self, llm_router: LLMRouter):
         self.router = llm_router
 
-    def _format_facts_for_prompt(self, facts: List[ExtractedFact]) -> str:
+    def _format_facts_for_prompt(
+        self,
+        facts: List[ExtractedFact],
+        single_source_policy: str = "allow",
+    ) -> str:
         lines: List[str] = []
         for f in facts:
             # Exclude unverified or conflicted facts
             if f.corroboration_status in (CorroborationStatus.UNVERIFIED, CorroborationStatus.CONFLICTED):
                 continue
 
-            attr_note = ""
-            if f.is_hedged:
-                attr_note = " (HEDGED: state with hedging like 'reports indicate', do not recite web domains)"
+            if single_source_policy == "exclude" and f.corroboration_status == CorroborationStatus.REPORTED:
+                continue
 
+            notes: List[str] = []
+            if f.is_hedged:
+                notes.append("HEDGED: state with hedging like 'reports indicate'")
+            if (
+                single_source_policy == "require_spoken_attribution"
+                and f.requires_attribution
+                and f.attribution_outlet
+            ):
+                notes.append(f"ATTRIBUTION REQUIRED: explicitly name '{f.attribution_outlet.split('.')[0]}' in spoken text")
+
+            attr_note = f" ({'; '.join(notes)})" if notes else ""
             lines.append(
                 f"- [{f.fact_id}] {f.claim}{attr_note}\n"
                 f"  Evidence quote: \"{f.evidence_quote}\""
@@ -79,19 +93,29 @@ class ScriptGenerator:
         facts: List[ExtractedFact],
         model: Optional[str] = None,
         retry_feedback: Optional[str] = None,
+        single_source_policy: str = "allow",
+        format_id: str = "stat_deep_dive",
+        editorial_guidance: Optional[str] = None,
     ) -> GeneratedScript:
         """Draft a constrained structured script based exclusively on verified facts."""
+        allowed_statuses = (
+            (CorroborationStatus.VERIFIED,)
+            if single_source_policy == "exclude"
+            else (CorroborationStatus.VERIFIED, CorroborationStatus.REPORTED)
+        )
         usable_facts = [
             f for f in facts
-            if f.corroboration_status in (CorroborationStatus.VERIFIED, CorroborationStatus.REPORTED)
+            if f.corroboration_status in allowed_statuses
             and not f.is_conflicted
         ]
 
         if len(usable_facts) < 2:
             raise ValueError(f"Insufficient usable facts ({len(usable_facts)}) to generate script for job {job_id}")
 
-        facts_text = self._format_facts_for_prompt(usable_facts)
+        facts_text = self._format_facts_for_prompt(usable_facts, single_source_policy=single_source_policy)
         prompt = SCRIPT_PROMPT_TEMPLATE.format(headline=headline, facts_list=facts_text)
+        if editorial_guidance:
+            prompt += f"\n\nFORMAT & ANALYTICAL DIRECTION ({format_id}):\n{editorial_guidance}"
         if retry_feedback:
             prompt += (
                 "\n\nREVISION REQUIRED — FIX THESE VERIFICATION ISSUES WITHOUT ADDING ANY NEW DETAILS:\n"
@@ -103,6 +127,7 @@ class ScriptGenerator:
             prompt=prompt,
             system_prompt=SYSTEM_PROMPT,
             model=model,
+            require_autonomous_eligible=True,
             temperature=0.0,
             response_schema={
                 "type": "object",
@@ -183,4 +208,6 @@ class ScriptGenerator:
             headline=headline,
             beats=beats,
             model_used=response.model,
+            writer_family=response.model_family,
+            format_id=format_id,
         )

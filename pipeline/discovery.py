@@ -184,18 +184,21 @@ class DiscoveryEngine:
         trust_manager: Optional[SourceTrustManager] = None,
         sports_data: Optional[OfficialSportsDataService] = None,
         enable_official_apis: bool = True,
+        enable_reddit: bool = True,
     ):
         self.trust_manager = trust_manager or SourceTrustManager()
         self.rss_source = RSSDiscoverySource(self.trust_manager)
         self.reddit_source = RedditDiscoverySource(self.trust_manager)
         self.sports_data = sports_data or OfficialSportsDataService()
         self.enable_official_apis = enable_official_apis
+        self.enable_reddit = enable_reddit
 
     async def discover(self, sport: SportType, max_age_hours: int = 24) -> List[DiscoveredArticle]:
         """Fetch articles across all configured feeds for the given sport, filtering by age window."""
         rss_feeds = self.trust_manager.get_rss_feeds(sport)
         tasks = [self.rss_source.fetch_feed(f, sport) for f in rss_feeds]
-        tasks.append(self.reddit_source.fetch_subreddit(sport))
+        if self.enable_reddit:
+            tasks.append(self.reddit_source.fetch_subreddit(sport))
         if self.enable_official_apis:
             tasks.append(self.sports_data.discover_articles(sport, max_age_hours=max_age_hours))
 

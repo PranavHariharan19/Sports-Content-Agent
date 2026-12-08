@@ -17,12 +17,15 @@ from PIL import Image
 from app.logging_config import get_logger
 from pipeline.db import DatabaseManager
 from pipeline.media.card_generator import MediaCardGenerator
+from pipeline.media.chart_generator import DataVisualGenerator
 from pipeline.media.fetcher import MediaFetcher
+from pipeline.media.rights_ledger import RightsLedgerManager
 from pipeline.sport_detector import resolve_effective_sport
 from pipeline.state_machine import PipelineStateMachine
 from schemas.common import FactType, JobStatus, StageName
 from schemas.config import is_serverless_env
 from schemas.facts import ExtractedFact
+from schemas.insights import FormatId, InsightCard, InsightType
 from schemas.media import MediaAsset, MediaStageResult, MediaType
 from schemas.script import BeatType, GeneratedScript, ScriptBeat
 from schemas.voice import VoiceStageResult
@@ -103,9 +106,11 @@ class MediaPipelineStage:
         self.state_machine = state_machine or PipelineStateMachine(db)
         self.fetcher = fetcher or MediaFetcher()
         self.card_generator = card_generator or MediaCardGenerator()
+        self.chart_generator = DataVisualGenerator()
+        self.rights_manager = RightsLedgerManager(db)
         self.assets_dir = Path(assets_dir)
 
-    async def process_media_for_job(self, job_id: str) -> MediaStageResult:
+    async def process_media_for_job(self, job_id: str, data_first: bool = False) -> MediaStageResult:
         """Ground and generate 1080x1920 vertical visual assets for all beats in the approved script."""
         job = self.db.get_job(job_id)
         if not job:
@@ -138,11 +143,32 @@ class MediaPipelineStage:
                 stale_file.unlink(missing_ok=True)
 
         assets: List[MediaAsset] = []
+        rights_items: List[dict] = []
         providers_used = set()
         used_attributions: Set[str] = set()
         stage_start = time.monotonic()
         network_budget = 18.0 if is_serverless_env() else 35.0
         beat_timeout = 7.5 if is_serverless_env() else 15.0
+
+        # Check for computed InsightCards from the Insight Engine
+        saved_insights = self.db.get_insights_for_job(job_id)
+        top_insight: Optional[InsightCard] = None
+        if saved_insights:
+            try:
+                raw_ins = saved_insights[0]
+                top_insight = InsightCard(
+                    insight_id=raw_ins["insight_id"],
+                    job_id=job_id,
+                    insight_type=InsightType(raw_ins["insight_type"]),
+                    headline=raw_ins["headline"],
+                    summary=raw_ins["summary"],
+                    surprise_score=float(raw_ins.get("surprise_score", 0.0)),
+                    recommended_format=FormatId(raw_ins.get("selected_format") or "stat_deep_dive"),
+                    provenance=raw_ins.get("provenance", {}),
+                    metrics=raw_ins.get("metrics", {}),
+                )
+            except Exception:
+                top_insight = None
 
         # 2. Process visual asset for each beat
         for beat in script.beats:
@@ -158,8 +184,14 @@ class MediaPipelineStage:
             asset_file = job_assets_dir / f"beat_{beat.beat_id}.jpg"
             cited_facts = [facts_by_id[fid] for fid in beat.cited_fact_ids if fid in facts_by_id]
 
-            # Decide asset type: CTA Card vs Stat Card vs Photo
+            # Decide asset type: CTA Card vs First-Party Data Graphic vs Stat Card vs Photo
             is_stat_beat = self._is_stat_beat(beat, cited_facts)
+            use_chart_graphic = bool(
+                top_insight
+                and beat.beat_type != BeatType.CTA
+                and (data_first or beat.beat_id == 1 or is_stat_beat)
+            )
+            self.fetcher.last_asset_rights = None
 
             if beat.beat_type == BeatType.CTA:
                 asset = self._create_cta_card_asset(
@@ -169,6 +201,38 @@ class MediaPipelineStage:
                     sport=effective_sport,
                     timing=timing,
                     output_path=asset_file,
+                )
+            elif use_chart_graphic and top_insight is not None:
+                visual_mode = str(top_insight.metrics.get("chart_type") or "bar_comparison")
+                mode_map = {
+                    "bar_comparison": "chart_bar",
+                    "timeline": "chart_timeline",
+                    "tactical_diagram": "diagram_tactical",
+                    "scorecard_table": "scorecard_table",
+                    "split_comparison": "split_comparison",
+                }
+                self.chart_generator.render_for_insight(
+                    card=top_insight,
+                    visual_mode=mode_map.get(visual_mode, "chart_bar"),
+                    output_path=asset_file,
+                    beat_text=beat.spoken_text,
+                    sport=effective_sport.value,
+                )
+                asset = MediaAsset(
+                    asset_id=f"vis_{job_id}_b{beat.beat_id}_{uuid.uuid4().hex[:6]}",
+                    job_id=job_id,
+                    beat_id=beat.beat_id,
+                    media_type=MediaType.STAT_CARD,
+                    file_path=str(asset_file),
+                    source_provider="first_party_chart",
+                    attribution=f"Data Graphic: {top_insight.headline}",
+                    headline=top_insight.headline[:80],
+                    caption_text=beat.spoken_text,
+                    start_ms=int(timing["start_ms"]),
+                    end_ms=int(timing["end_ms"]),
+                    duration_seconds=round(float(timing["duration_seconds"]), 2),
+                    query_used=f"chart:{top_insight.insight_type.value}",
+                    thumbnail_data_url=self.build_thumbnail_data_url(asset_file),
                 )
             elif is_stat_beat or (time.monotonic() - stage_start > network_budget):
                 # Generate PIL Stat Card (or graceful fallback if network searches exceed serverless budget)
@@ -209,11 +273,22 @@ class MediaPipelineStage:
                 if asset.media_type == MediaType.PHOTO and asset.attribution:
                     used_attributions.add(asset.attribution)
 
+            fetched_rights = self.fetcher.last_asset_rights or {}
+            rights_items.append(
+                {
+                    "asset_id": asset.asset_id,
+                    "provider": asset.source_provider,
+                    "raw_license": fetched_rights.get("raw_license"),
+                    "source_url": fetched_rights.get("source_url") or "local://generated",
+                    "attribution": asset.attribution,
+                }
+            )
             assets.append(asset)
             providers_used.add(asset.source_provider)
 
-        # 3. Save media assets to database (replacing any stale/orphan beats for this job)
+        # 3. Save media assets + normalized Rights Ledger to database
         self.db.save_media_assets(assets, replace_all_for_job=True)
+        self.rights_manager.record_job_rights(job_id, rights_items)
 
         total_duration = assets[-1].end_sec if assets else 0.0
         result = MediaStageResult(
