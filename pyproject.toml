@@ -28,6 +28,9 @@ dev = [
     "pytest-asyncio>=0.23.0",
 ]
 
+[tool.vercel]
+entrypoint = "app.main:app"
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
