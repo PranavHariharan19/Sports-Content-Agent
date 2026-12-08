@@ -13,6 +13,7 @@ class JobRecord(BaseModel):
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     error_message: Optional[str] = None
+    headline: Optional[str] = None
 
 
 class StageRunRecord(BaseModel):

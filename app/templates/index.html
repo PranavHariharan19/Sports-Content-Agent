@@ -155,18 +155,22 @@
       <!-- Active Job Controls -->
       <div class="flex flex-wrap items-center gap-2.5">
         <div class="flex items-center">
-          <label for="jobHistorySelect" class="sr-only">Switch recent job</label>
-          <select id="jobHistorySelect" onchange="if (this.value) loadJobById(this.value)" class="hidden bg-pitch-well border border-pitch-border text-slate-200 text-xs rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-volt max-w-[230px]">
-            <option value="">Recent Jobs…</option>
+          <label for="jobHistorySelect" class="sr-only">Switch saved draft</label>
+          <select id="jobHistorySelect" onchange="if (this.value) loadJobById(this.value)" class="hidden bg-pitch-well border border-pitch-border text-slate-200 text-xs rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-volt max-w-[260px]">
+            <option value="">Saved Drafts…</option>
           </select>
         </div>
 
         <div id="jobStatusBadge" class="hidden inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono bg-pitch-card border border-pitch-border text-slate-200">
           <span class="w-2 h-2 rounded-full bg-volt animate-pulse"></span>
-          <span>Job <strong id="activeJobIdText" class="text-volt">None</strong></span>
+          <span>Draft <strong id="activeJobIdText" class="text-volt">None</strong></span>
           <span class="text-slate-600">&bull;</span>
           <span id="activeJobStatusText" class="text-indigoStudio font-semibold">IDLE</span>
         </div>
+
+        <button type="button" id="discardCurrentDraftBtn" onclick="discardDraft(currentJobId)" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 border border-rose-700/50 transition" title="Discard active draft">
+          <span>Discard Draft</span>
+        </button>
 
         <button type="button" onclick="startNewStoryView()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-pitch-elevated hover:bg-pitch-hover text-slate-100 border border-pitch-border transition">
           <svg class="w-3.5 h-3.5 text-volt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -323,14 +327,17 @@
           <div id="candidatesList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
         </div>
 
-        <!-- Recent Jobs Queue Rail (3 cols) -->
+        <!-- Saved Drafts Rail (3 cols) -->
         <aside class="lg:col-span-3 bg-pitch-card border border-pitch-border rounded-2xl p-4 space-y-3 lg:sticky lg:top-32">
           <div class="flex items-center justify-between border-b border-pitch-border pb-3">
-            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 font-mono">Recent Jobs Queue</h2>
+            <div>
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 font-mono">Saved Drafts</h2>
+              <p class="text-[10px] text-slate-500 mt-0.5">Resume or discard any topic</p>
+            </div>
             <button type="button" onclick="refreshJobHistory(currentJobId)" class="text-[11px] font-mono text-indigoStudio hover:text-volt transition">Refresh</button>
           </div>
           <div id="recentJobsQueue" class="space-y-2 max-h-[540px] overflow-y-auto pr-1">
-            <p class="text-xs text-slate-500 py-4 text-center">Loading job history…</p>
+            <p class="text-xs text-slate-500 py-4 text-center">Loading saved drafts…</p>
           </div>
         </aside>
       </div>
@@ -895,8 +902,18 @@
     let confirmResolver = null;
     let selectedBeatForInspector = null;
     const SNAPSHOT_STORAGE_KEY = 'scs_job_snapshots_v1';
-    const MAX_CACHED_SNAPSHOTS = 5;
+    const MAX_CACHED_SNAPSHOTS = 12;
     let jobSnapshotCache = null;
+
+    function removeJobSnapshot(jobId) {
+      if (!jobId) return;
+      const map = Object.assign({}, loadStoredSnapshots());
+      delete map[jobId];
+      jobSnapshotCache = map;
+      try {
+        window.localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(map));
+      } catch (_) {}
+    }
 
     function escapeHtml(value) {
       return String(value ?? '')
@@ -1960,19 +1977,19 @@
       const sel = document.getElementById('jobHistorySelect');
       const queue = document.getElementById('recentJobsQueue');
       try {
-        let res = await fetch('/api/jobs?limit=15');
+        let res = await fetch('/api/jobs?drafts_only=true&limit=25');
         if (!res.ok) return null;
         let jobs = await res.json();
         if (!jobs || jobs.length === 0) {
           const restored = await restoreJobOnServer(null, false);
           if (restored) {
-            res = await fetch('/api/jobs?limit=15');
+            res = await fetch('/api/jobs?drafts_only=true&limit=25');
             if (res.ok) jobs = await res.json();
           }
         }
         if (!jobs || jobs.length === 0) {
           if (sel) sel.classList.add('hidden');
-          if (queue) queue.innerHTML = '<p class="text-xs text-slate-500 py-4 text-center">No jobs run yet.</p>';
+          if (queue) queue.innerHTML = '<p class="text-xs text-slate-500 py-4 text-center">No saved drafts yet. Pick a story to start one.</p>';
           return null;
         }
 
@@ -1981,7 +1998,8 @@
           jobs.forEach(j => {
             const opt = document.createElement('option');
             opt.value = j.job_id;
-            opt.textContent = `${j.job_id.slice(0, 8)} • ${String(j.sport).toUpperCase()} • ${j.status}`;
+            const labelHead = j.headline ? j.headline.slice(0, 34) : j.job_id.slice(0, 8);
+            opt.textContent = `${labelHead} • ${String(j.sport).toUpperCase()} (${j.status})`;
             sel.appendChild(opt);
           });
           const targetId = selectedJobId || currentJobId || jobs[0].job_id;
@@ -1995,22 +2013,30 @@
           queue.innerHTML = '';
           jobs.forEach(j => {
             const active = j.job_id === (selectedJobId || currentJobId);
-            const row = document.createElement('button');
-            row.type = 'button';
+            const row = document.createElement('div');
             row.className = active
-              ? 'w-full text-left p-3 rounded-xl bg-pitch-elevated border border-volt/50 transition space-y-1'
-              : 'w-full text-left p-3 rounded-xl bg-pitch-well hover:bg-pitch-elevated border border-pitch-border transition space-y-1';
+              ? 'w-full text-left p-3 rounded-xl bg-pitch-elevated border border-volt/50 transition space-y-1.5 cursor-pointer'
+              : 'w-full text-left p-3 rounded-xl bg-pitch-well hover:bg-pitch-elevated border border-pitch-border transition space-y-1.5 cursor-pointer';
             const statusColor = j.status === 'PUBLISHED'
               ? 'text-emerald-300 bg-emerald-950/60 border-emerald-700/40'
               : (j.status === 'FAILED' ? 'text-rose-300 bg-rose-950/60 border-rose-700/40' : 'text-indigoStudio bg-pitch-card border-pitch-border');
+            const titleText = j.headline || `Draft ${j.job_id.slice(0, 8)}`;
             row.innerHTML = `
-              <div class="flex items-center justify-between text-[11px] font-mono">
-                <span class="font-bold text-slate-200">${escapeHtml(j.job_id.slice(0, 8))} &bull; ${escapeHtml(String(j.sport).toUpperCase())}</span>
-                <span class="px-1.5 py-0.5 rounded border text-[10px] ${statusColor}">${escapeHtml(j.status)}</span>
+              <div class="flex items-start justify-between gap-2">
+                <div class="text-xs font-semibold text-slate-100 line-clamp-2 leading-snug">${escapeHtml(titleText)}</div>
+                <button type="button" class="discard-draft-btn shrink-0 w-5 h-5 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-950/70 flex items-center justify-center text-xs transition" title="Discard draft">&times;</button>
               </div>
-              <div class="text-[10px] text-slate-400 font-mono truncate">${escapeHtml((j.updated_at || j.created_at || '').slice(0, 19).replace('T', ' '))}</div>
+              <div class="flex items-center justify-between text-[10px] font-mono">
+                <span class="text-slate-400">${escapeHtml(String(j.sport).toUpperCase())} &bull; ${escapeHtml(j.job_id.slice(0, 8))}</span>
+                <span class="px-1.5 py-0.5 rounded border ${statusColor}">${escapeHtml(j.status)}</span>
+              </div>
+              <div class="text-[10px] text-slate-500 font-mono truncate">${escapeHtml((j.updated_at || j.created_at || '').slice(0, 19).replace('T', ' '))}</div>
             `;
             row.addEventListener('click', () => loadJobById(j.job_id));
+            row.querySelector('.discard-draft-btn').addEventListener('click', (e) => {
+              e.stopPropagation();
+              discardDraft(j.job_id, titleText);
+            });
             queue.appendChild(row);
           });
         }
@@ -2019,6 +2045,44 @@
       } catch (err) {
         console.warn('Could not refresh job history:', err);
         return null;
+      }
+    }
+
+    async function discardDraft(jobId, headline = null) {
+      if (!jobId) return;
+      const label = headline ? `"${headline}"` : `draft ${jobId.slice(0, 8)}`;
+      const ok = await openConfirmDialog(
+        'Discard Draft?',
+        `Delete ${label} and any generated script, audio, visuals, or rendered MP4 for this draft? Other saved drafts stay untouched.`,
+        'Discard Draft'
+      );
+      if (!ok) return;
+
+      try {
+        const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE' });
+        if (!res.ok && res.status !== 404) {
+          throw new Error(await readErrorMessage(res));
+        }
+        removeJobSnapshot(jobId);
+        delete chosenClustersByJobId[jobId];
+
+        if (jobId === currentJobId) {
+          currentJobId = null;
+          currentJobStatus = null;
+          const badge = document.getElementById('jobStatusBadge');
+          if (badge) badge.classList.add('hidden');
+          const discardBtn = document.getElementById('discardCurrentDraftBtn');
+          if (discardBtn) discardBtn.classList.add('hidden');
+          resetWorkflowSections();
+          updateNavStepBadges('IDLE');
+          renderCandidates(allCandidates);
+          navigateTo('discover');
+        }
+
+        await refreshJobHistory(currentJobId);
+        showToast('Draft discarded.', 'info');
+      } catch (err) {
+        showToast('Failed to discard draft: ' + err.message, 'error', 6500);
       }
     }
 
@@ -2430,6 +2494,11 @@
       document.getElementById('activeJobIdText').textContent = jobId.slice(0, 8);
       document.getElementById('activeJobStatusText').textContent = status;
       badge.classList.remove('hidden');
+      const discardBtn = document.getElementById('discardCurrentDraftBtn');
+      if (discardBtn) {
+        const isDraft = status && !['DISCOVERED', 'RANKED', 'IDLE'].includes(status);
+        discardBtn.classList.toggle('hidden', !isDraft);
+      }
       updateNavStepBadges(status);
     }
 
@@ -2545,14 +2614,14 @@
         return;
       }
       const ok = await openConfirmDialog(
-        'Checkpoint 1: Select Topic',
-        `Confirm topic selection:\n\n"${headline}"\n\nThis locks the story topic for source ingestion and scripting.`,
-        'Select Story'
+        'Checkpoint 1: Start Independent Draft',
+        `Create a new draft for:\n\n"${headline}"\n\nAny existing saved drafts will stay untouched in Saved Drafts.`,
+        'Start Draft'
       );
       if (!ok) return;
 
       try {
-        const res = await apiFetch(`/api/discovery/choose-topic?job_id=${targetJobId}`, {
+        const res = await apiFetch(`/api/discovery/choose-topic?job_id=${targetJobId}&fork=true`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ cluster_id: clusterId }),
@@ -2570,7 +2639,7 @@
         renderCandidates(allCandidates);
 
         const banner = document.getElementById('checkpointBanner');
-        document.getElementById('checkpointTitle').textContent = 'Checkpoint 1: Topic Selected!';
+        document.getElementById('checkpointTitle').textContent = 'Checkpoint 1: Draft Created!';
         document.getElementById('selectedTopicTitle').textContent = `"${headline}" — Ready to fetch sources & draft script.`;
         document.getElementById('checkpointStatusBadge').textContent = `STATUS: ${updatedJob.status}`;
         const nextBtn = document.getElementById('nextStageBtn');
@@ -2581,7 +2650,7 @@
         banner.classList.remove('hidden');
         await refreshJobHistory(updatedJob.job_id);
         window.scrollTo({ top: 0, behavior: 'smooth' });
-        showToast('Checkpoint 1 completed! Click Draft & Verify Script.', 'success');
+        showToast('Independent draft created! Click Draft & Verify Script.', 'success');
       } catch (err) {
         showToast('Failed to select topic: ' + err.message, 'error', 6500);
       }
@@ -2594,9 +2663,14 @@
         const jobs = await res.json();
         const jobsBySport = {};
 
-        // Prefer the active job's candidates for its sport, then latest job per remaining sport
+        // Prefer untouched RANKED discovery pools per sport, then active job or latest non-DISCOVERED job
+        (jobs || []).forEach(j => {
+          if (!jobsBySport[j.sport] && j.status === 'RANKED') {
+            jobsBySport[j.sport] = j.job_id;
+          }
+        });
         const activeJob = (jobs || []).find(j => j.job_id === primaryJobId);
-        if (activeJob) {
+        if (activeJob && !jobsBySport[activeJob.sport]) {
           jobsBySport[activeJob.sport] = activeJob.job_id;
         }
         (jobs || []).forEach(j => {
@@ -2830,6 +2904,7 @@
       if (latest && latest.job_id) {
         await loadJobById(latest.job_id, validHash);
       } else {
+        await loadAllSportsPool();
         navigateTo(validHash || 'discover');
       }
     });

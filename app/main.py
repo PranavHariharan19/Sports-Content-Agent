@@ -1,5 +1,7 @@
 from contextlib import asynccontextmanager
+import json
 from pathlib import Path
+import shutil
 import sys
 from typing import AsyncGenerator, Dict, List, Optional
 
@@ -24,7 +26,7 @@ from app.api.voice import router as voice_router
 from app.logging_config import get_logger, setup_logging
 from pipeline.db import DatabaseManager
 from pipeline.state_machine import PipelineStateMachine
-from schemas.common import JobStatus, SportType
+from schemas.common import JobStatus, SportType, StageName
 from schemas.config import RootConfig, load_config
 from schemas.job import JobRecord, StageRunRecord
 
@@ -98,9 +100,10 @@ def create_app(config: Optional[RootConfig] = None) -> FastAPI:
     @app.get("/api/jobs", response_model=List[JobRecord])
     async def list_jobs(
         sport: Optional[SportType] = None,
+        drafts_only: bool = Query(False, description="Exclude unchosen discovery/ranked pool jobs"),
         limit: int = Query(50, ge=1, le=200),
     ) -> List[JobRecord]:
-        return db.list_jobs(limit=limit, sport=sport)
+        return db.list_jobs(limit=limit, sport=sport, drafts_only=drafts_only)
 
     @app.get("/api/jobs/{job_id}", response_model=JobRecord)
     async def get_job(job_id: str) -> JobRecord:
@@ -108,6 +111,27 @@ def create_app(config: Optional[RootConfig] = None) -> FastAPI:
         if not job:
             raise HTTPException(status_code=404, detail="Job not found")
         return job
+
+    @app.delete("/api/jobs/{job_id}")
+    async def delete_job_draft(job_id: str) -> Dict[str, object]:
+        """Discard a draft/job and clean up its database rows and local media/render files."""
+        job = db.get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found")
+
+        latest_pub = db.get_latest_stage_run(job_id=job_id, stage_name=StageName.PUBLISH)
+        if latest_pub and latest_pub.status == "COMPLETED":
+            try:
+                mp4_path = json.loads(latest_pub.output_json or "{}").get("mp4_path")
+                if mp4_path:
+                    Path(mp4_path).unlink(missing_ok=True)
+            except Exception:
+                pass
+
+        shutil.rmtree(Path(cfg.app.assets_dir) / job_id, ignore_errors=True)
+        shutil.rmtree(Path(cfg.app.renders_dir) / job_id, ignore_errors=True)
+        deleted = db.delete_job(job_id)
+        return {"deleted": deleted, "job_id": job_id}
 
     @app.get("/api/jobs/{job_id}/stages", response_model=List[StageRunRecord])
     async def get_job_stages(job_id: str) -> List[StageRunRecord]:

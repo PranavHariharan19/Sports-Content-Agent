@@ -212,6 +212,7 @@ async def get_candidates(
 @router.post("/choose-topic", response_model=JobRecord)
 async def choose_topic(
     job_id: str = Query(..., description="Job ID"),
+    fork: bool = Query(False, description="Spawn a new independent draft job leaving the source discovery pool untouched"),
     payload: ChooseTopicRequest = ...,
     db: DatabaseManager = Depends(get_db),
     sm: PipelineStateMachine = Depends(get_state_machine),
@@ -221,7 +222,7 @@ async def choose_topic(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    if job.status not in (
+    if not fork and job.status not in (
         JobStatus.RANKED,
         JobStatus.TOPIC_CHOSEN,
         JobStatus.FACTS_VERIFIED,
@@ -239,8 +240,11 @@ async def choose_topic(
     stage_runs = db.get_stage_runs_for_job(job_id)
     candidates: List[Dict[str, Any]] = []
     already_chosen: Optional[Dict[str, Any]] = None
+    discovery_run = None
 
     for sr in reversed(stage_runs):
+        if sr.stage_name == StageName.DISCOVERY and discovery_run is None:
+            discovery_run = sr
         if sr.stage_name == StageName.RANKING:
             out = sr.get_output()
             if not candidates and out.get("candidates"):
@@ -255,13 +259,27 @@ async def choose_topic(
     if not chosen:
         raise HTTPException(status_code=404, detail=f"Candidate cluster {target_cluster_id} not found in job ranking")
 
+    target_job_id = job_id
+    if fork:
+        new_job = sm.create_new_job(sport=job.sport)
+        target_job_id = new_job.job_id
+        if discovery_run:
+            sm.record_stage_execution(
+                job_id=target_job_id,
+                stage_name=StageName.DISCOVERY,
+                input_data=discovery_run.get_input(),
+                output_data=discovery_run.get_output(),
+                success=True,
+                allow_rerun=True,
+            )
+
     # Record checkpoint action, preserving candidates list for re-inspection and reruns
     output_data: Dict[str, Any] = {"chosen_topic": chosen}
     if candidates:
         output_data["candidates"] = candidates
 
     sm.record_stage_execution(
-        job_id=job_id,
+        job_id=target_job_id,
         stage_name=StageName.RANKING,  # updates with selection
         input_data={"action": "choose_topic", "cluster_id": target_cluster_id},
         output_data=output_data,
@@ -270,6 +288,11 @@ async def choose_topic(
     )
 
     # Advance state to TOPIC_CHOSEN
-    updated_job = sm.transition_job(job_id, JobStatus.TOPIC_CHOSEN, allow_rerun=True)
-    logger.info("Human Checkpoint 1 completed: Job %s topic chosen '%s'", job_id, chosen.get("primary_headline"))
+    updated_job = sm.transition_job(target_job_id, JobStatus.TOPIC_CHOSEN, allow_rerun=True)
+    logger.info(
+        "Human Checkpoint 1 completed: Job %s topic chosen '%s'%s",
+        target_job_id,
+        chosen.get("primary_headline"),
+        f" (forked from {job_id})" if fork else "",
+    )
     return updated_job

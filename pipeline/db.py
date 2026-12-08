@@ -227,6 +227,30 @@ class DatabaseManager:
             updated_at=now,
         )
 
+    @staticmethod
+    def _resolve_job_headline(conn: sqlite3.Connection, job_id: str) -> Optional[str]:
+        """Resolve human-readable topic headline from latest script or chosen RANKING stage."""
+        scr = conn.execute(
+            "SELECT headline FROM scripts WHERE job_id = ? ORDER BY created_at DESC LIMIT 1",
+            (job_id,),
+        ).fetchone()
+        if scr and scr["headline"]:
+            return str(scr["headline"])
+
+        runs = conn.execute(
+            "SELECT output_json FROM stage_runs WHERE job_id = ? AND stage_name = ? ORDER BY id DESC",
+            (job_id, StageName.RANKING.value),
+        ).fetchall()
+        for r in runs:
+            try:
+                out = json.loads(r["output_json"] or "{}")
+                chosen = out.get("chosen_topic")
+                if isinstance(chosen, dict) and chosen.get("primary_headline"):
+                    return str(chosen["primary_headline"])
+            except Exception:
+                continue
+        return None
+
     def get_job(self, job_id: str) -> Optional[JobRecord]:
         with self.get_connection() as conn:
             row = conn.execute(
@@ -242,20 +266,30 @@ class DatabaseManager:
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
                 error_message=row["error_message"],
+                headline=self._resolve_job_headline(conn, row["job_id"]),
             )
 
-    def list_jobs(self, limit: int = 50, sport: Optional[SportType] = None) -> List[JobRecord]:
+    def list_jobs(
+        self,
+        limit: int = 50,
+        sport: Optional[SportType] = None,
+        drafts_only: bool = False,
+    ) -> List[JobRecord]:
         with self.get_connection() as conn:
+            clauses: List[str] = []
+            params: List[Any] = []
             if sport:
-                rows = conn.execute(
-                    "SELECT job_id, sport, status, created_at, updated_at, error_message FROM jobs WHERE sport = ? ORDER BY updated_at DESC LIMIT ?",
-                    (sport.value, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT job_id, sport, status, created_at, updated_at, error_message FROM jobs ORDER BY updated_at DESC LIMIT ?",
-                    (limit,),
-                ).fetchall()
+                clauses.append("sport = ?")
+                params.append(sport.value)
+            if drafts_only:
+                clauses.append("status NOT IN (?, ?)")
+                params.extend([JobStatus.DISCOVERED.value, JobStatus.RANKED.value])
+            where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+            params.append(limit)
+            rows = conn.execute(
+                f"SELECT job_id, sport, status, created_at, updated_at, error_message FROM jobs {where_sql} ORDER BY updated_at DESC LIMIT ?",
+                tuple(params),
+            ).fetchall()
             return [
                 JobRecord(
                     job_id=r["job_id"],
@@ -264,9 +298,21 @@ class DatabaseManager:
                     created_at=r["created_at"],
                     updated_at=r["updated_at"],
                     error_message=r["error_message"],
+                    headline=self._resolve_job_headline(conn, r["job_id"]),
                 )
                 for r in rows
             ]
+
+    def delete_job(self, job_id: str) -> bool:
+        """Delete a draft/job and all its associated database rows atomically."""
+        with self.get_connection() as conn:
+            for tbl in ("media_assets", "scripts", "conflicts", "facts", "sources", "stage_runs"):
+                conn.execute(f"DELETE FROM {tbl} WHERE job_id = ?", (job_id,))
+            cursor = conn.execute("DELETE FROM jobs WHERE job_id = ?", (job_id,))
+            deleted = cursor.rowcount > 0
+        if deleted:
+            logger.info("Deleted job %s and associated records", job_id)
+        return deleted
 
     def update_job_status(
         self,
