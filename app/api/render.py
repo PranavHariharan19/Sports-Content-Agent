@@ -8,7 +8,8 @@ from app.logging_config import get_logger
 from pipeline.db import DatabaseManager
 from pipeline.render_stage import RenderPipelineStage
 from pipeline.state_machine import PipelineStateMachine
-from schemas.config import RootConfig
+from schemas.common import JobStatus
+from schemas.config import RootConfig, is_serverless_env
 from schemas.render import RenderRequest, RenderResult
 
 logger = get_logger(__name__)
@@ -46,6 +47,7 @@ async def render_video(
         db=db,
         state_machine=sm,
         renders_dir=cfg.app.renders_dir,
+        assets_dir=cfg.app.assets_dir,
     )
 
     try:
@@ -83,6 +85,34 @@ async def get_render_info(
     return result
 
 
+async def _ensure_serverless_video(
+    job_id: str,
+    stage: RenderPipelineStage,
+    result: Optional[RenderResult],
+    db: DatabaseManager,
+) -> Path:
+    """Re-render /tmp MP4 on serverless container hop when DB has a completed RENDER run."""
+    video_path = Path(result.video_path) if result else stage.renders_dir / job_id / f"short_{job_id}.mp4"
+    if video_path.exists():
+        return video_path
+    if not is_serverless_env() or not result:
+        return video_path
+    job = db.get_job(job_id)
+    if not job:
+        return video_path
+    prior_status = job.status
+    rerendered = await stage.render_video_for_job(
+        job_id=job_id,
+        fps=min(result.fps or 30, 24),
+        burn_subtitles=result.subtitles_burned,
+        ken_burns=True,
+        preset="ultrafast",
+    )
+    if prior_status in (JobStatus.VIDEO_APPROVED, JobStatus.PUBLISHED) and prior_status != db.get_job(job_id).status:
+        db.update_job_status(job_id, prior_status)
+    return Path(rerendered.video_path)
+
+
 @router.get("/{job_id}/video")
 async def get_rendered_video(
     job_id: str,
@@ -95,9 +125,14 @@ async def get_rendered_video(
     if not job:
         raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
 
-    stage = RenderPipelineStage(db=db, state_machine=sm, renders_dir=cfg.app.renders_dir)
+    stage = RenderPipelineStage(
+        db=db,
+        state_machine=sm,
+        renders_dir=cfg.app.renders_dir,
+        assets_dir=cfg.app.assets_dir,
+    )
     result = stage.get_render_result(job_id)
-    video_path = Path(result.video_path) if result else Path(cfg.app.renders_dir) / job_id / f"short_{job_id}.mp4"
+    video_path = await _ensure_serverless_video(job_id, stage, result, db)
     if not video_path.exists():
         raise HTTPException(status_code=404, detail="Rendered MP4 video file not found")
 
@@ -120,8 +155,15 @@ async def approve_video(
     if not job:
         raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
 
-    stage = RenderPipelineStage(db=db, state_machine=sm, renders_dir=cfg.app.renders_dir)
+    stage = RenderPipelineStage(
+        db=db,
+        state_machine=sm,
+        renders_dir=cfg.app.renders_dir,
+        assets_dir=cfg.app.assets_dir,
+    )
     try:
+        result = stage.get_render_result(job_id)
+        await _ensure_serverless_video(job_id, stage, result, db)
         return stage.approve_video_checkpoint(job_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

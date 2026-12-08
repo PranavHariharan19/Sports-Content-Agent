@@ -83,3 +83,4 @@ class VoiceStageResult(BaseModel):
     words_total: int
     total_duration_seconds: float
     beat_timings: List[BeatTimestamp] = Field(default_factory=list)
+    audio_data_url: Optional[str] = None

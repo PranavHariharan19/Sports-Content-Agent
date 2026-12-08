@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 import json
 from typing import List, Optional
@@ -131,30 +132,33 @@ class ViralityRankingEngine:
         max_age = float(self.config.max_story_age_hours)
         candidate_count = self.config.candidate_stories_count
 
-        scored_clusters: List[StoryCluster] = []
-        for cluster in clusters:
-            # Exclude stories older than max_age window
-            if cluster.age_hours > max_age:
-                continue
+        eligible_clusters = [c for c in clusters if c.age_hours <= max_age]
+        if not eligible_clusters:
+            return []
 
+        # Query Wikipedia pageviews concurrently with bounded concurrency to avoid serverless timeouts
+        pv_semaphore = asyncio.Semaphore(8)
+
+        async def _safe_pageview(cluster: StoryCluster) -> float:
+            async with pv_semaphore:
+                try:
+                    return await self.compute_pageview_score(cluster)
+                except Exception as e:
+                    logger.debug("Pageview scoring error for '%s': %s", cluster.primary_headline, str(e))
+                    return 0.0
+
+        pageview_scores = await asyncio.gather(*(_safe_pageview(c) for c in eligible_clusters))
+
+        scored_clusters: List[StoryCluster] = []
+        for cluster, pageviews in zip(eligible_clusters, pageview_scores):
             recency = self.compute_recency_score(cluster.age_hours)
             sources = self.compute_sources_score(cluster)
             reddit = self.compute_reddit_velocity_score(cluster)
             star = self.compute_star_weight_score(cluster, sport)
-            pageviews = await self.compute_pageview_score(cluster)
 
             deterministic_total = round(recency + sources + reddit + star + pageviews, 2)
             deterministic_total = min(100.0, max(0.0, deterministic_total))
-
-            emotion_score: Optional[float] = None
-            if include_llm_emotion:
-                emotion_score = await self.compute_llm_emotion_subscore(cluster)
-
-            if emotion_score is not None:
-                # Blend 90% deterministic + 10% LLM subjective
-                final = round(min(100.0, (0.90 * deterministic_total) + (1.0 * emotion_score)), 1)
-            else:
-                final = round(deterministic_total, 1)
+            final = round(deterministic_total, 1)
 
             cluster.virality = ViralityBreakdown(
                 recency_score=recency,
@@ -163,13 +167,31 @@ class ViralityRankingEngine:
                 star_weight_score=star,
                 pageview_interest_score=pageviews,
                 deterministic_score=deterministic_total,
-                llm_emotion_score=emotion_score,
+                llm_emotion_score=None,
                 final_score=final,
             )
             scored_clusters.append(cluster)
 
-        # Sort descending by final virality score
+        # Sort descending deterministically first
         scored_clusters.sort(key=lambda c: c.virality.final_score, reverse=True)
+
+        # Evaluate optional LLM emotion score concurrently on top shortlist only
+        if include_llm_emotion and scored_clusters:
+            shortlist = scored_clusters[: max(candidate_count, min(len(scored_clusters), candidate_count + 4))]
+            emotion_sem = asyncio.Semaphore(4)
+
+            async def _safe_emotion(c: StoryCluster) -> Optional[float]:
+                async with emotion_sem:
+                    return await self.compute_llm_emotion_subscore(c)
+
+            emotion_scores = await asyncio.gather(*(_safe_emotion(c) for c in shortlist))
+            for cluster, emotion_score in zip(shortlist, emotion_scores):
+                if emotion_score is not None:
+                    det_total = cluster.virality.deterministic_score
+                    cluster.virality.llm_emotion_score = emotion_score
+                    cluster.virality.final_score = round(min(100.0, (0.90 * det_total) + (1.0 * emotion_score)), 1)
+
+            scored_clusters.sort(key=lambda c: c.virality.final_score, reverse=True)
 
         top_candidates = scored_clusters[:candidate_count]
         logger.info(

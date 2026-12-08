@@ -42,7 +42,10 @@ class VoiceGenerator:
         clean_text = " ".join(text.split()).strip()
 
         try:
-            return await self._synthesize_edge_tts(clean_text, output_path, job_id)
+            return await asyncio.wait_for(
+                self._synthesize_edge_tts(clean_text, output_path, job_id),
+                timeout=18.0,
+            )
         except Exception as e:
             logger.warning("edge-tts synthesis failed (%s). Triggering offline fallback...", str(e))
             return await self._synthesize_offline_fallback(clean_text, output_path, job_id)

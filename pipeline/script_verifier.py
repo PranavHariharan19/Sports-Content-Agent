@@ -1,3 +1,4 @@
+import asyncio
 import json
 from typing import Dict, List, Optional
 
@@ -129,10 +130,15 @@ class ScriptVerifier:
         beats: List[ScriptBeat],
         facts_by_id: Dict[str, ExtractedFact],
     ) -> List[ScriptBeat]:
-        """Verify all beats in a script."""
-        verified_beats: List[ScriptBeat] = []
-        for beat in beats:
+        """Verify all beats in a script concurrently (bounded) preserving order."""
+        sem = asyncio.Semaphore(4)
+
+        async def _verify_one(beat: ScriptBeat) -> ScriptBeat:
             cited = [facts_by_id[fid] for fid in beat.cited_fact_ids if fid in facts_by_id]
-            v_beat = await self.verify_beat(beat, cited)
-            verified_beats.append(v_beat)
-        return verified_beats
+            if not beat.is_factual or not cited:
+                return await self.verify_beat(beat, cited)
+            async with sem:
+                return await self.verify_beat(beat, cited)
+
+        verified = await asyncio.gather(*(_verify_one(beat) for beat in beats))
+        return list(verified)

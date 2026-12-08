@@ -3,12 +3,16 @@
 Coordinates visual asset retrieval across open providers (Wikimedia, Pexels, Pixabay)
 and bespoke 1080x1920 PIL stat cards/graphics grounded in verified facts.
 """
+import asyncio
+import base64
+import io
 import json
 from pathlib import Path
 import re
 import time
 from typing import Dict, List, Optional, Set
 import uuid
+from PIL import Image
 
 from app.logging_config import get_logger
 from pipeline.db import DatabaseManager
@@ -17,6 +21,7 @@ from pipeline.media.fetcher import MediaFetcher
 from pipeline.sport_detector import resolve_effective_sport
 from pipeline.state_machine import PipelineStateMachine
 from schemas.common import FactType, JobStatus, StageName
+from schemas.config import is_serverless_env
 from schemas.facts import ExtractedFact
 from schemas.media import MediaAsset, MediaStageResult, MediaType
 from schemas.script import BeatType, GeneratedScript, ScriptBeat
@@ -126,6 +131,8 @@ class MediaPipelineStage:
         providers_used = set()
         used_attributions: Set[str] = set()
         stage_start = time.monotonic()
+        network_budget = 18.0 if is_serverless_env() else 35.0
+        beat_timeout = 7.5 if is_serverless_env() else 15.0
 
         # 2. Process visual asset for each beat
         for beat in script.beats:
@@ -153,7 +160,7 @@ class MediaPipelineStage:
                     timing=timing,
                     output_path=asset_file,
                 )
-            elif is_stat_beat or (time.monotonic() - stage_start > 22.0):
+            elif is_stat_beat or (time.monotonic() - stage_start > network_budget):
                 # Generate PIL Stat Card (or graceful fallback if network searches exceed serverless budget)
                 asset = self._create_stat_card_asset(
                     job_id=job_id,
@@ -164,16 +171,31 @@ class MediaPipelineStage:
                     output_path=asset_file,
                 )
             else:
-                # Search and retrieve photo from Wikimedia / Pexels / Pixabay
-                asset = await self._fetch_or_fallback_photo(
-                    job_id=job_id,
-                    beat=beat,
-                    cited_facts=cited_facts,
-                    sport=effective_sport,
-                    timing=timing,
-                    output_path=asset_file,
-                    exclude_attributions=used_attributions,
-                )
+                # Search and retrieve photo with bounded per-beat timeout so stalled hosts fail fast
+                try:
+                    asset = await asyncio.wait_for(
+                        self._fetch_or_fallback_photo(
+                            job_id=job_id,
+                            beat=beat,
+                            cited_facts=cited_facts,
+                            sport=effective_sport,
+                            timing=timing,
+                            output_path=asset_file,
+                            exclude_attributions=used_attributions,
+                            deadline=stage_start + network_budget,
+                        ),
+                        timeout=beat_timeout,
+                    )
+                except asyncio.TimeoutError:
+                    logger.warning("Media search timed out for beat %d; generating PIL fallback card", beat.beat_id)
+                    asset = self._create_stat_card_asset(
+                        job_id=job_id,
+                        beat=beat,
+                        cited_facts=cited_facts,
+                        sport=effective_sport,
+                        timing=timing,
+                        output_path=asset_file,
+                    )
                 if asset.media_type == MediaType.PHOTO and asset.attribution:
                     used_attributions.add(asset.attribution)
 
@@ -569,6 +591,7 @@ class MediaPipelineStage:
         timing: Dict[str, float],
         output_path: Path,
         exclude_attributions: Optional[Set[str]] = None,
+        deadline: Optional[float] = None,
     ) -> MediaAsset:
         """Fetch high-quality photo prioritizing Wikimedia across entity queries before stock fallback."""
         queries = self._build_queries_for_beat(beat, cited_facts, sport)
@@ -581,6 +604,8 @@ class MediaPipelineStage:
         # Pass 1: Search Wikimedia Commons across top candidate queries first so specific
         # athletes, venues, and teams are never shadowed by generic Pexels/Pixabay stock.
         for q in queries[:3]:
+            if deadline is not None and time.monotonic() > deadline:
+                break
             fetch_result = await self.fetcher.search_and_download(
                 query=q,
                 output_path=output_path,
@@ -596,7 +621,11 @@ class MediaPipelineStage:
         if not fetch_result:
             stock_queries = ([q for q in queries if q not in person_queries] or queries)[:2]
             for q in stock_queries:
+                if deadline is not None and time.monotonic() > deadline:
+                    break
                 for stock_prov in ("pexels", "pixabay"):
+                    if deadline is not None and time.monotonic() > deadline:
+                        break
                     fetch_result = await self.fetcher.search_and_download(
                         query=q,
                         output_path=output_path,
@@ -751,3 +780,85 @@ class MediaPipelineStage:
 
         self.db.save_media_assets([updated_asset])
         return updated_asset
+
+    @staticmethod
+    def build_thumbnail_data_url(image_path: Path, max_size: tuple[int, int] = (360, 640), quality: int = 72) -> Optional[str]:
+        """Encode a compact JPEG preview data URL so UI previews survive serverless container hops."""
+        if not image_path.exists():
+            return None
+        try:
+            with Image.open(image_path) as img:
+                preview = img.convert("RGB")
+                preview.thumbnail(max_size, Image.Resampling.LANCZOS)
+                buf = io.BytesIO()
+                preview.save(buf, format="JPEG", quality=quality)
+                b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+                return f"data:image/jpeg;base64,{b64}"
+        except Exception as e:
+            logger.debug("Failed to encode thumbnail for %s: %s", image_path, str(e))
+            return None
+
+    async def ensure_beat_image_on_disk(self, job_id: str, asset: MediaAsset) -> Optional[Path]:
+        """Recover a missing beat visual on disk (e.g., after a serverless /tmp container hop)."""
+        image_path = Path(asset.file_path)
+        if image_path.exists() and image_path.stat().st_size > 0:
+            return image_path
+
+        # Normalize into this container's configured assets_dir
+        target_path = self.assets_dir / job_id / f"beat_{asset.beat_id}.jpg"
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        if target_path.exists() and target_path.stat().st_size > 0:
+            return target_path
+
+        job = self.db.get_job(job_id)
+        script = self.db.get_script_for_job(job_id)
+        facts = self.db.get_facts_for_job(job_id)
+        if not job or not script:
+            return None
+
+        effective_sport = self._get_effective_sport(job_id, job.sport, script, facts)
+        target_beat = next((b for b in script.beats if b.beat_id == asset.beat_id), None)
+        timing = {
+            "start_ms": asset.start_ms,
+            "end_ms": asset.end_ms,
+            "duration_seconds": asset.duration_seconds,
+        }
+
+        if asset.media_type == MediaType.GRAPHIC or asset.source_provider == "pil_cta_card":
+            self.card_generator.generate_cta_card(
+                headline=script.headline,
+                spoken_text=asset.caption_text or (target_beat.spoken_text if target_beat else ""),
+                sport=effective_sport,
+                output_path=target_path,
+            )
+            return target_path if target_path.exists() else None
+
+        if asset.media_type == MediaType.PHOTO and asset.query_used:
+            pref = asset.source_provider if asset.source_provider in ("wikimedia", "pexels", "pixabay") else None
+            try:
+                res = await asyncio.wait_for(
+                    self.fetcher.search_and_download(
+                        query=asset.query_used,
+                        output_path=target_path,
+                        sport=effective_sport,
+                        prefer_provider=pref,
+                    ),
+                    timeout=6.0,
+                )
+                if res and target_path.exists():
+                    return target_path
+            except Exception as e:
+                logger.debug("On-demand photo recovery failed for beat %d: %s", asset.beat_id, str(e))
+
+        facts_by_id = {f.fact_id: f for f in facts}
+        cited_facts = [facts_by_id[fid] for fid in (target_beat.cited_fact_ids if target_beat else []) if fid in facts_by_id]
+        self.card_generator.generate_stat_card(
+            headline=asset.caption_text or asset.headline,
+            stat_value=asset.headline[:24] if asset.media_type == MediaType.STAT_CARD else "STORY BEAT",
+            stat_label="VERIFIED SPOTLIGHT" if asset.media_type == MediaType.PHOTO else "OFFICIAL RECORD",
+            detail_text=asset.caption_text or (target_beat.spoken_text if target_beat else asset.headline),
+            sport=effective_sport,
+            output_path=target_path,
+            evidence_source=asset.attribution or "VERIFIED GROUNDING",
+        )
+        return target_path if target_path.exists() else None

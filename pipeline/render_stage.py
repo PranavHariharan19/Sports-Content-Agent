@@ -14,13 +14,18 @@ import subprocess
 from typing import List, Optional, Tuple
 
 from app.logging_config import get_logger
+from pipeline.caption_generator import CaptionGenerator
 from pipeline.db import DatabaseManager
 from pipeline.media.card_generator import MediaCardGenerator
+from pipeline.media_stage import MediaPipelineStage
 from pipeline.sport_detector import resolve_effective_sport
 from pipeline.state_machine import PipelineStateMachine
+from pipeline.voice_generator import DEFAULT_SPORTS_VOICE, VoiceGenerator
 from schemas.common import JobStatus, StageName
+from schemas.config import is_serverless_env
 from schemas.media import MediaAsset, MediaType
 from schemas.render import RenderResult, RenderSegment
+from schemas.voice import VoiceStageResult
 
 logger = get_logger(__name__)
 
@@ -81,10 +86,12 @@ class RenderPipelineStage:
         renders_dir: str = "data/renders",
         ffmpeg_exe: Optional[str] = None,
         card_generator: Optional[MediaCardGenerator] = None,
+        assets_dir: Optional[str] = None,
     ):
         self.db = db
         self.state_machine = state_machine or PipelineStateMachine(db)
         self.renders_dir = Path(renders_dir)
+        self.assets_dir = Path(assets_dir) if assets_dir else self.renders_dir.parent / "assets"
         self._ffmpeg_exe = ffmpeg_exe
         self.card_generator = card_generator or MediaCardGenerator()
 
@@ -180,10 +187,12 @@ class RenderPipelineStage:
         ken_burns: bool = True,
         crf: int = 23,
         preset: str = "veryfast",
+        cta_fps: Optional[int] = None,
     ) -> List[str]:
         """Construct the deterministic FFmpeg command to assemble the 1080x1920 MP4."""
         ffmpeg = self._get_ffmpeg()
         safe_preset = preset if preset in ALLOWED_X264_PRESETS else "veryfast"
+        cta_input_fps = cta_fps or fps
         cmd: List[str] = [ffmpeg, "-y"]
 
         filter_chains: List[str] = []
@@ -192,7 +201,7 @@ class RenderPipelineStage:
         for idx, seg in enumerate(segments):
             if seg.effect == "cta_animate" and seg.frames_dir:
                 frame_pattern = str(Path(seg.frames_dir) / "frame_%04d.png")
-                cmd.extend(["-framerate", str(fps), "-i", frame_pattern])
+                cmd.extend(["-framerate", str(cta_input_fps), "-i", frame_pattern])
                 chain = (
                     f"[{idx}:v]scale=1080:1920:force_original_aspect_ratio=increase,"
                     f"crop=1080:1920,setsar=1,fps={fps},setpts=PTS-STARTPTS,format=yuv420p[v{idx}]"
@@ -209,9 +218,10 @@ class RenderPipelineStage:
                 else:
                     z_expr = f"min(1.0+0.06*(on/{frames}),1.06)"
 
+                # 1280x2276 (>1080x1920 by >1.18x) keeps zoom sharp while cutting Lambda RAM ~40%
                 chain = (
-                    f"[{idx}:v]scale=1620:2880:force_original_aspect_ratio=increase,"
-                    f"crop=1620:2880,setsar=1,"
+                    f"[{idx}:v]scale=1280:2276:force_original_aspect_ratio=increase,"
+                    f"crop=1280:2276,setsar=1,"
                     f"zoompan=z='{z_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
                     f"d={frames}:s=1080x1920:fps={fps},setpts=PTS-STARTPTS,format=yuv420p[v{idx}]"
                 )
@@ -247,6 +257,8 @@ class RenderPipelineStage:
                 "libx264",
                 "-preset",
                 safe_preset,
+                "-threads",
+                "2",
                 "-crf",
                 str(crf),
                 "-pix_fmt",
@@ -268,10 +280,57 @@ class RenderPipelineStage:
     def _run_ffmpeg_sync(self, cmd: List[str]) -> None:
         """Execute FFmpeg synchronously inside worker thread."""
         logger.info("Executing FFmpeg render (%d args) -> %s", len(cmd), cmd[-1])
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        timeout = 45 if is_serverless_env() else None
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(
+                "FFmpeg render timed out under serverless time limits. Disable Ken Burns or use shorter beats."
+            ) from exc
         if proc.returncode != 0:
             stderr_tail = "\n".join(proc.stderr.splitlines()[-15:]) if proc.stderr else "unknown error"
             raise RuntimeError(f"FFmpeg render failed (exit {proc.returncode}): {stderr_tail}")
+
+    async def _recover_serverless_inputs_if_missing(self, job_id: str, assets: List[MediaAsset]) -> None:
+        """Recover /tmp audio, captions, or beat images on a fresh serverless container before rendering."""
+        job_render_dir = self.renders_dir / job_id
+        job_render_dir.mkdir(parents=True, exist_ok=True)
+
+        has_audio = any((job_render_dir / f).exists() for f in ("voice.mp3", "voice.wav"))
+        ass_candidate = job_render_dir / f"captions_{job_id}.ass"
+        latest_voice = self.db.get_latest_stage_run(job_id=job_id, stage_name=StageName.VOICE)
+
+        if latest_voice and latest_voice.status == "COMPLETED":
+            try:
+                v_res = VoiceStageResult(**json.loads(latest_voice.output_json))
+                if not ass_candidate.exists() and v_res.subtitles.words:
+                    CaptionGenerator().write_subtitles(
+                        words=v_res.subtitles.words,
+                        output_dir=job_render_dir,
+                        job_id=job_id,
+                        beats=v_res.beat_timings,
+                    )
+                if not has_audio:
+                    script = self.db.get_script_for_job(job_id)
+                    if script and script.beats:
+                        full_text = " ".join(b.spoken_text.strip() for b in script.beats if b.spoken_text.strip())
+                        if full_text:
+                            vg = VoiceGenerator(voice=v_res.audio.voice_used or DEFAULT_SPORTS_VOICE)
+                            await vg.synthesize(full_text, job_render_dir / "voice.mp3", job_id)
+            except Exception as e:
+                logger.warning("Could not recover voice/captions on container for job %s: %s", job_id, str(e))
+
+        missing_assets = [a for a in assets if not Path(a.file_path).exists()]
+        if missing_assets:
+            media_stage = MediaPipelineStage(db=self.db, state_machine=self.state_machine, assets_dir=str(self.assets_dir))
+            updated = False
+            for asset in missing_assets:
+                recovered = await media_stage.ensure_beat_image_on_disk(job_id, asset)
+                if recovered:
+                    asset.file_path = str(recovered)
+                    updated = True
+            if updated:
+                self.db.save_media_assets(assets)
 
     async def render_video_for_job(
         self,
@@ -296,6 +355,9 @@ class RenderPipelineStage:
         if not assets:
             raise ValueError(f"No media assets found for job {job_id}. Ground media assets first.")
 
+        if is_serverless_env():
+            await self._recover_serverless_inputs_if_missing(job_id, assets)
+
         audio_path, ass_path, voice_duration = self._resolve_audio_and_ass(job_id)
         segments, duration_seconds = self._build_segments(assets, voice_duration)
 
@@ -305,6 +367,9 @@ class RenderPipelineStage:
 
         cta_frames_root = job_render_dir / "cta_frames"
         subtitles_burned = bool(burn_subtitles and ass_path and ass_path.exists())
+        serverless = is_serverless_env()
+        cta_fps = min(fps, 12) if serverless else fps
+        effective_preset = "ultrafast" if (serverless and preset == "veryfast") else preset
 
         cta_segments = [s for s in segments if s.effect == "cta_animate"]
         try:
@@ -335,7 +400,7 @@ class RenderPipelineStage:
                         effective_sport,
                         beat_dir,
                         seg.duration_seconds,
-                        fps,
+                        cta_fps,
                     )
                     seg.frames_dir = str(beat_dir)
 
@@ -348,7 +413,8 @@ class RenderPipelineStage:
                 burn_subtitles=subtitles_burned,
                 ken_burns=ken_burns,
                 crf=crf,
-                preset=preset,
+                preset=effective_preset,
+                cta_fps=cta_fps,
             )
 
             await asyncio.to_thread(self._run_ffmpeg_sync, cmd)

@@ -112,6 +112,7 @@ class MediaFetcher:
             "gsrlimit": 10,
             "prop": "imageinfo",
             "iiprop": "url|size|mime|extmetadata",
+            "iiurlwidth": 1200,
             "format": "json",
         }
         headers = {"User-Agent": USER_AGENT}
@@ -153,7 +154,8 @@ class MediaFetcher:
                     if exclude_attributions and attribution in exclude_attributions:
                         continue
 
-                    img_url = info.get("url")
+                    # Prefer resized 1200px thumburl to avoid downloading 15-25MB raw camera files in serverless
+                    img_url = info.get("thumburl") or info.get("url")
                     if not img_url:
                         continue
 

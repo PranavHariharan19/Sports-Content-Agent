@@ -7,7 +7,7 @@ _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -113,6 +113,36 @@ def create_app(config: Optional[RootConfig] = None) -> FastAPI:
     async def get_job_stages(job_id: str) -> List[StageRunRecord]:
         stages = db.get_stage_runs_for_job(job_id)
         return stages
+
+    @app.get("/api/jobs/{job_id}/snapshot")
+    async def export_job_snapshot(job_id: str) -> Dict[str, object]:
+        snapshot = db.export_job_snapshot(job_id)
+        if not snapshot:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return snapshot
+
+    @app.post("/api/jobs/restore")
+    async def restore_job_snapshots(
+        payload: Dict[str, object] = Body(...),
+        force: bool = Query(False),
+    ) -> Dict[str, object]:
+        snapshots = payload.get("snapshots")
+        if not isinstance(snapshots, list):
+            snapshots = [payload]
+
+        restored_ids: List[str] = []
+        skipped_ids: List[str] = []
+        for snap in snapshots:
+            if not isinstance(snap, dict):
+                continue
+            try:
+                applied = db.restore_job_snapshot(snap, force=force)
+                jid = str((snap.get("job") or {}).get("job_id") or "")
+                if jid:
+                    (restored_ids if applied else skipped_ids).append(jid)
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+        return {"restored": restored_ids, "skipped": skipped_ids}
 
     return app
 

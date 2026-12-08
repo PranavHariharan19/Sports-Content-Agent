@@ -85,6 +85,9 @@ class MediaCardGenerator:
 
         with Image.open(src_path) as src_img:
             img = src_img.convert("RGB")
+            # Downsample oversized raw photos before Gaussian blur to cap memory usage
+            if max(img.size) > 2200:
+                img.thumbnail((2160, 2160), Image.Resampling.LANCZOS)
             src_w, src_h = img.size
 
             # If already 1080x1920, just save high-quality

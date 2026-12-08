@@ -1003,5 +1003,216 @@ class DatabaseManager:
                 query_used=row["query_used"],
             )
 
+    # --- Stateless Serverless Snapshot Export / Restore ---
+
+    def export_job_snapshot(self, job_id: str) -> Optional[Dict[str, Any]]:
+        """Serialize complete job DB state into a portable JSON-compatible dict."""
+        with self.get_connection() as conn:
+            job_row = conn.execute(
+                "SELECT job_id, sport, status, created_at, updated_at, error_message FROM jobs WHERE job_id = ?",
+                (job_id,),
+            ).fetchone()
+            if not job_row:
+                return None
+
+            stage_runs = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT job_id, stage_name, input_json, output_json, status, created_at FROM stage_runs WHERE job_id = ? ORDER BY id ASC",
+                    (job_id,),
+                ).fetchall()
+            ]
+            sources = [
+                dict(r)
+                for r in conn.execute(
+                    """SELECT source_id, job_id, url, domain, source_tier, is_allowlisted, title, cleaned_text,
+                              text_hash, published_at, fetched_at, syndication_cluster_id, is_syndicated, char_count, word_count
+                       FROM sources WHERE job_id = ?""",
+                    (job_id,),
+                ).fetchall()
+            ]
+            facts = [
+                dict(r)
+                for r in conn.execute(
+                    """SELECT fact_id, job_id, claim, fact_type, normalized_entities_json, normalized_value, source_id,
+                              evidence_quote, source_tier, published_at, corroborating_sources_json, corroboration_status,
+                              requires_attribution, attribution_outlet, is_hedged, is_temporal, is_conflicted, discard_reason, created_at
+                       FROM facts WHERE job_id = ?""",
+                    (job_id,),
+                ).fetchall()
+            ]
+            conflicts = [
+                dict(r)
+                for r in conn.execute(
+                    """SELECT conflict_id, job_id, entity_or_topic, fact_ids_json, conflicting_values_json,
+                              sources_json, resolved, chosen_fact_id, created_at
+                       FROM conflicts WHERE job_id = ?""",
+                    (job_id,),
+                ).fetchall()
+            ]
+            scripts = [
+                dict(r)
+                for r in conn.execute(
+                    """SELECT script_id, job_id, headline, beats_json, total_words, estimated_duration_seconds,
+                              model_used, verifier_model_used, lint_passed, all_supported, is_approved, approved_at,
+                              override_logs_json, created_at
+                       FROM scripts WHERE job_id = ?""",
+                    (job_id,),
+                ).fetchall()
+            ]
+            media_assets = [
+                dict(r)
+                for r in conn.execute(
+                    """SELECT asset_id, job_id, beat_id, media_type, file_path, source_provider, attribution,
+                              headline, caption_text, start_ms, end_ms, duration_seconds, width, height, query_used, created_at
+                       FROM media_assets WHERE job_id = ? ORDER BY beat_id ASC""",
+                    (job_id,),
+                ).fetchall()
+            ]
+
+        return {
+            "version": 1,
+            "job": dict(job_row),
+            "stage_runs": stage_runs,
+            "sources": sources,
+            "facts": facts,
+            "conflicts": conflicts,
+            "scripts": scripts,
+            "media_assets": media_assets,
+        }
+
+    def restore_job_snapshot(self, snapshot: Dict[str, Any], force: bool = False) -> bool:
+        """Restore a serialized job snapshot into SQLite idempotently. Returns True if applied."""
+        job_data = snapshot.get("job")
+        if not isinstance(job_data, dict) or not job_data.get("job_id"):
+            raise ValueError("Invalid job snapshot payload: missing job.job_id")
+
+        job_id = str(job_data["job_id"])
+        snap_stages = snapshot.get("stage_runs", [])
+        snap_updated = str(job_data.get("updated_at") or "")
+
+        with self.get_connection() as conn:
+            if not force:
+                existing = conn.execute(
+                    "SELECT updated_at FROM jobs WHERE job_id = ?",
+                    (job_id,),
+                ).fetchone()
+                if existing:
+                    ex_count = conn.execute(
+                        "SELECT COUNT(*) AS cnt FROM stage_runs WHERE job_id = ?",
+                        (job_id,),
+                    ).fetchone()["cnt"]
+                    if str(existing["updated_at"] or "") >= snap_updated and ex_count >= len(snap_stages):
+                        return False
+
+            # Clear existing child rows cleanly before inserting snapshot state
+            for tbl in ("media_assets", "scripts", "conflicts", "facts", "sources", "stage_runs"):
+                conn.execute(f"DELETE FROM {tbl} WHERE job_id = ?", (job_id,))
+
+            conn.execute(
+                """INSERT OR REPLACE INTO jobs (job_id, sport, status, created_at, updated_at, error_message)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    job_id,
+                    job_data["sport"],
+                    job_data["status"],
+                    job_data["created_at"],
+                    snap_updated or job_data["created_at"],
+                    job_data.get("error_message"),
+                ),
+            )
+
+            for sr in snap_stages:
+                conn.execute(
+                    """INSERT INTO stage_runs (job_id, stage_name, input_json, output_json, status, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?)""",
+                    (
+                        job_id,
+                        sr["stage_name"],
+                        sr["input_json"],
+                        sr["output_json"],
+                        sr["status"],
+                        sr["created_at"],
+                    ),
+                )
+
+            for src in snapshot.get("sources", []):
+                conn.execute(
+                    """INSERT OR REPLACE INTO sources (
+                           source_id, job_id, url, domain, source_tier, is_allowlisted, title, cleaned_text,
+                           text_hash, published_at, fetched_at, syndication_cluster_id, is_syndicated, char_count, word_count
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        src["source_id"], job_id, src["url"], src["domain"], src["source_tier"],
+                        src.get("is_allowlisted", 1), src.get("title"), src["cleaned_text"], src["text_hash"],
+                        src.get("published_at"), src["fetched_at"], src.get("syndication_cluster_id"),
+                        src.get("is_syndicated", 0), src.get("char_count", 0), src.get("word_count", 0),
+                    ),
+                )
+
+            for fct in snapshot.get("facts", []):
+                conn.execute(
+                    """INSERT OR REPLACE INTO facts (
+                           fact_id, job_id, claim, fact_type, normalized_entities_json, normalized_value, source_id,
+                           evidence_quote, source_tier, published_at, corroborating_sources_json, corroboration_status,
+                           requires_attribution, attribution_outlet, is_hedged, is_temporal, is_conflicted, discard_reason, created_at
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        fct["fact_id"], job_id, fct["claim"], fct["fact_type"],
+                        fct.get("normalized_entities_json", "[]"), fct.get("normalized_value"), fct["source_id"],
+                        fct["evidence_quote"], fct["source_tier"], fct.get("published_at"),
+                        fct.get("corroborating_sources_json", "[]"), fct["corroboration_status"],
+                        fct.get("requires_attribution", 0), fct.get("attribution_outlet"),
+                        fct.get("is_hedged", 0), fct.get("is_temporal", 0), fct.get("is_conflicted", 0),
+                        fct.get("discard_reason"), fct["created_at"],
+                    ),
+                )
+
+            for cfl in snapshot.get("conflicts", []):
+                conn.execute(
+                    """INSERT OR REPLACE INTO conflicts (
+                           conflict_id, job_id, entity_or_topic, fact_ids_json, conflicting_values_json,
+                           sources_json, resolved, chosen_fact_id, created_at
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        cfl["conflict_id"], job_id, cfl["entity_or_topic"], cfl["fact_ids_json"],
+                        cfl["conflicting_values_json"], cfl["sources_json"], cfl.get("resolved", 0),
+                        cfl.get("chosen_fact_id"), cfl["created_at"],
+                    ),
+                )
+
+            for scr in snapshot.get("scripts", []):
+                conn.execute(
+                    """INSERT OR REPLACE INTO scripts (
+                           script_id, job_id, headline, beats_json, total_words, estimated_duration_seconds,
+                           model_used, verifier_model_used, lint_passed, all_supported, is_approved, approved_at,
+                           override_logs_json, created_at
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        scr["script_id"], job_id, scr["headline"], scr["beats_json"], scr["total_words"],
+                        scr["estimated_duration_seconds"], scr["model_used"], scr["verifier_model_used"],
+                        scr["lint_passed"], scr["all_supported"], scr.get("is_approved", 0),
+                        scr.get("approved_at"), scr.get("override_logs_json", "[]"), scr["created_at"],
+                    ),
+                )
+
+            for ma in snapshot.get("media_assets", []):
+                conn.execute(
+                    """INSERT OR REPLACE INTO media_assets (
+                           asset_id, job_id, beat_id, media_type, file_path, source_provider, attribution,
+                           headline, caption_text, start_ms, end_ms, duration_seconds, width, height, query_used, created_at
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        ma["asset_id"], job_id, ma["beat_id"], ma["media_type"], ma["file_path"],
+                        ma["source_provider"], ma.get("attribution"), ma["headline"], ma["caption_text"],
+                        ma["start_ms"], ma["end_ms"], ma["duration_seconds"],
+                        ma.get("width", 1080), ma.get("height", 1920), ma.get("query_used"), ma["created_at"],
+                    ),
+                )
+
+        logger.info("Restored job snapshot for %s (%d stages)", job_id, len(snap_stages))
+        return True
+
+
 
 

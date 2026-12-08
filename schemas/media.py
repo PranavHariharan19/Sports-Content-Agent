@@ -28,6 +28,7 @@ class MediaAsset(BaseModel):
     width: int = 1080
     height: int = 1920
     query_used: Optional[str] = None
+    thumbnail_data_url: Optional[str] = None
 
     @property
     def start_sec(self) -> float:

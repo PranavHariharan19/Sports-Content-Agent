@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import time
 from typing import Any, Dict, List, Optional, Set
 
 from app.logging_config import get_logger
@@ -9,7 +10,7 @@ from pipeline.script_linter import DeterministicScriptLinter
 from pipeline.script_verifier import ScriptVerifier
 from pipeline.state_machine import PipelineStateMachine
 from schemas.common import CorroborationStatus, JobStatus, StageName, VerificationVerdict
-from schemas.config import PipelineConfig
+from schemas.config import PipelineConfig, is_serverless_env
 from schemas.facts import ExtractedFact
 from schemas.script import GeneratedScript, ScriptBeat
 
@@ -76,8 +77,18 @@ class ScriptPipelineStage:
         best_script: Optional[GeneratedScript] = None
         best_issues = 10**9
         retry_feedback: Optional[str] = None
+        stage_start = time.monotonic()
+        serverless = is_serverless_env()
 
         for attempt in range(max_attempts):
+            if best_script is not None and serverless and (time.monotonic() - stage_start) > 25.0:
+                logger.info(
+                    "Skipping extra script repair retry %d/%d for job %s to stay within serverless time budget",
+                    attempt + 1,
+                    max_attempts,
+                    job_id,
+                )
+                break
             try:
                 if retry_feedback:
                     candidate = await self.generator.generate_script(

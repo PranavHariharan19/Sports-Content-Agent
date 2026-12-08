@@ -127,12 +127,23 @@ class FactsPipelineStage:
             len(seen_domains),
         )
 
-        # 1. Sequential Fact Extraction (Section 6.1) to avoid free-tier concurrency throttles
+        # 1. Bounded concurrent fact extraction (2 at a time) for serverless speed without rate-limit spikes
+        sem = asyncio.Semaphore(2)
+
+        async def _extract_one(src: StoredSource) -> List[ExtractedFact]:
+            async with sem:
+                return await self.extractor.extract_facts_from_source(src, job_id)
+
+        raw_results = await asyncio.gather(
+            *(_extract_one(src) for src in sources_to_extract),
+            return_exceptions=True,
+        )
         all_candidate_facts: List[ExtractedFact] = []
-        for src in sources_to_extract:
-            facts = await self.extractor.extract_facts_from_source(src, job_id)
-            all_candidate_facts.extend(facts)
-            await asyncio.sleep(0.5)
+        for src, res in zip(sources_to_extract, raw_results):
+            if isinstance(res, list):
+                all_candidate_facts.extend(res)
+            elif isinstance(res, Exception):
+                logger.warning("Fact extraction failed for source %s: %s", src.domain, str(res))
 
         # 2. Deterministic Evidence Check (Section 6.3)
         valid_facts, discarded_facts = self.evidence_checker.validate_facts(all_candidate_facts, sources_by_id)

@@ -54,13 +54,18 @@ class PipelineConfig(BaseModel):
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _is_serverless_env() -> bool:
+def is_serverless_env() -> bool:
     """Detect read-only serverless runtimes (Vercel / AWS Lambda) where only /tmp is writable."""
     return bool(
         os.environ.get("VERCEL")
         or os.environ.get("VERCEL_ENV")
         or os.environ.get("AWS_LAMBDA_FUNCTION_NAME")
     )
+
+
+def _is_serverless_env() -> bool:
+    """Backwards-compatible alias for is_serverless_env()."""
+    return is_serverless_env()
 
 
 class RootConfig(BaseModel):
@@ -106,6 +111,15 @@ class RootConfig(BaseModel):
                 cur = str(app_data.get(key, "") or "")
                 if not cur or not Path(cur).is_absolute():
                     app_data[key] = tmp_target
+
+            # Keep LLM fallback responsive inside serverless execution limits
+            llm_data = data.setdefault("llm", {})
+            llm_data["timeout_seconds"] = min(float(llm_data.get("timeout_seconds", 15.0) or 15.0), 15.0)
+            llm_data["max_retries_per_provider"] = min(int(llm_data.get("max_retries_per_provider", 1) or 1), 1)
+            if not os.environ.get("OLLAMA_BASE_URL") and "fallback_order" in llm_data:
+                llm_data["fallback_order"] = [p for p in llm_data["fallback_order"] if p != "ollama"]
+            pipeline_data = data.setdefault("pipeline", {})
+            pipeline_data["max_script_retries"] = min(int(pipeline_data.get("max_script_retries", 2) or 2), 2)
 
         return cls.model_validate(data)
 

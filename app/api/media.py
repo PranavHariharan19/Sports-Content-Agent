@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -11,7 +11,7 @@ from pipeline.db import DatabaseManager
 from pipeline.media_stage import MediaPipelineStage
 from pipeline.state_machine import PipelineStateMachine
 from schemas.common import StageName
-from schemas.config import RootConfig
+from schemas.config import RootConfig, is_serverless_env
 from schemas.media import MediaAsset, MediaStageResult
 
 
@@ -40,9 +40,19 @@ def get_config(request: Request) -> RootConfig:
     return request.app.state.config
 
 
+def _attach_inline_thumbnails(assets: List[MediaAsset], include_inline: bool = False) -> None:
+    """Attach compact JPEG data URIs in serverless/inline mode so previews survive container hops."""
+    if not (include_inline or is_serverless_env()):
+        return
+    for asset in assets:
+        if not asset.thumbnail_data_url:
+            asset.thumbnail_data_url = MediaPipelineStage.build_thumbnail_data_url(Path(asset.file_path))
+
+
 @router.post("/{job_id}/generate-media", response_model=MediaStageResult)
 async def generate_media(
     job_id: str,
+    inline: bool = Query(False, description="Include base64 preview thumbnails in response"),
     db: DatabaseManager = Depends(get_db),
     sm: PipelineStateMachine = Depends(get_state_machine),
     cfg: RootConfig = Depends(get_config),
@@ -55,6 +65,7 @@ async def generate_media(
     stage = MediaPipelineStage(db=db, state_machine=sm, assets_dir=cfg.app.assets_dir)
     try:
         result = await stage.process_media_for_job(job_id)
+        _attach_inline_thumbnails(result.assets, include_inline=inline)
         return result
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -66,6 +77,7 @@ async def generate_media(
 @router.get("/{job_id}/media", response_model=MediaStageResult)
 async def get_media(
     job_id: str,
+    inline: bool = Query(False, description="Include base64 preview thumbnails in response"),
     db: DatabaseManager = Depends(get_db),
 ) -> MediaStageResult:
     """Retrieve grounded media assets for a job."""
@@ -77,6 +89,7 @@ async def get_media(
     if not assets:
         raise HTTPException(status_code=404, detail="Media assets have not been generated for this job yet")
 
+    _attach_inline_thumbnails(assets, include_inline=inline)
     total_duration = assets[-1].end_sec if assets else 0.0
     providers = sorted(list(set(a.source_provider for a in assets)))
 
@@ -94,6 +107,8 @@ async def get_media_image(
     job_id: str,
     beat_id: int,
     db: DatabaseManager = Depends(get_db),
+    sm: PipelineStateMachine = Depends(get_state_machine),
+    cfg: RootConfig = Depends(get_config),
 ) -> FileResponse:
     """Stream or download the 1080x1920 image asset for a specific beat."""
     job = db.get_job(job_id)
@@ -106,7 +121,14 @@ async def get_media_image(
 
     image_path = Path(asset.file_path)
     if not image_path.exists():
-        raise HTTPException(status_code=404, detail=f"Media file on disk not found: {asset.file_path}")
+        stage = MediaPipelineStage(db=db, state_machine=sm, assets_dir=cfg.app.assets_dir)
+        recovered = await stage.ensure_beat_image_on_disk(job_id, asset)
+        if recovered and recovered.exists():
+            asset.file_path = str(recovered)
+            db.save_media_assets([asset])
+            image_path = recovered
+        else:
+            raise HTTPException(status_code=404, detail=f"Media file on disk not found: {asset.file_path}")
 
     return FileResponse(
         path=str(image_path),
@@ -120,6 +142,7 @@ async def replace_media_for_beat(
     job_id: str,
     beat_id: int,
     req: ReplaceMediaRequest,
+    inline: bool = Query(False, description="Include base64 preview thumbnail in response"),
     db: DatabaseManager = Depends(get_db),
     sm: PipelineStateMachine = Depends(get_state_machine),
     cfg: RootConfig = Depends(get_config),
@@ -141,6 +164,7 @@ async def replace_media_for_beat(
             stat_label=req.stat_label,
             detail_text=req.detail_text,
         )
+        _attach_inline_thumbnails([updated], include_inline=inline)
         return updated
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

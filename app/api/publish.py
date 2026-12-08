@@ -7,8 +7,10 @@ from fastapi.responses import FileResponse
 from app.logging_config import get_logger
 from pipeline.db import DatabaseManager
 from pipeline.publish_stage import PublishPipelineStage
+from pipeline.render_stage import RenderPipelineStage
 from pipeline.state_machine import PipelineStateMachine
-from schemas.config import RootConfig
+from schemas.common import JobStatus
+from schemas.config import RootConfig, is_serverless_env
 from schemas.publish import PublishMetadata, PublishRequest, PublishResult
 
 logger = get_logger(__name__)
@@ -79,6 +81,26 @@ async def publish_job(
         published_dir=cfg.app.published_dir,
     )
     try:
+        if is_serverless_env():
+            render_stage = RenderPipelineStage(
+                db=db,
+                state_machine=sm,
+                renders_dir=cfg.app.renders_dir,
+                assets_dir=cfg.app.assets_dir,
+            )
+            r_res = render_stage.get_render_result(job_id)
+            if r_res and not Path(r_res.video_path).exists():
+                prior_status = job.status
+                await render_stage.render_video_for_job(
+                    job_id=job_id,
+                    fps=min(r_res.fps or 30, 24),
+                    burn_subtitles=r_res.subtitles_burned,
+                    ken_burns=True,
+                    preset="ultrafast",
+                )
+                if prior_status in (JobStatus.VIDEO_APPROVED, JobStatus.PUBLISHED):
+                    db.update_job_status(job_id, prior_status)
+
         return stage.publish_job(
             job_id=job_id,
             title_override=req.title,
@@ -136,6 +158,34 @@ async def download_published_mp4(
         published_dir=cfg.app.published_dir,
     )
     result = stage.get_publish_result(job_id)
+    if result and not Path(result.mp4_path).exists() and is_serverless_env():
+        try:
+            render_stage = RenderPipelineStage(
+                db=db,
+                state_machine=sm,
+                renders_dir=cfg.app.renders_dir,
+                assets_dir=cfg.app.assets_dir,
+            )
+            r_res = render_stage.get_render_result(job_id)
+            if r_res and not Path(r_res.video_path).exists():
+                await render_stage.render_video_for_job(
+                    job_id=job_id,
+                    fps=min(r_res.fps or 30, 24),
+                    burn_subtitles=r_res.subtitles_burned,
+                    ken_burns=True,
+                    preset="ultrafast",
+                )
+                db.update_job_status(job_id, JobStatus.PUBLISHED)
+            result = stage.publish_job(
+                job_id=job_id,
+                title_override=result.metadata.title,
+                description_override=result.metadata.description,
+                tags_override=result.metadata.tags,
+                hashtags_override=result.metadata.hashtags,
+            )
+        except Exception as e:
+            logger.debug("On-demand serverless publish recovery failed for %s: %s", job_id, str(e))
+
     if not result or not Path(result.mp4_path).exists():
         raise HTTPException(status_code=404, detail="Published MP4 file not found")
 
