@@ -69,18 +69,6 @@
       overscroll-behavior: contain;
     }
 
-    /* Accessible current-page nav indicator (never color alone) */
-    .nav-step-btn[aria-current="page"] {
-      background-color: #1A2540;
-      color: #F1F5F9;
-      border-color: #A3E635;
-      box-shadow: 0 0 0 1px rgba(163, 230, 53, 0.25), 0 8px 20px -8px rgba(163, 230, 53, 0.35);
-    }
-    .nav-step-btn[aria-current="page"] .step-index {
-      background-color: #A3E635;
-      color: #09110A;
-    }
-
     /* Popover toast layer */
     #toastRegion {
       position: fixed;
@@ -150,71 +138,6 @@
             Football &bull; Cricket &bull; Formula 1 &bull; Grounded AI Shorts
           </p>
         </div>
-      </div>
-
-      <!-- Active Job Controls -->
-      <div class="flex flex-wrap items-center gap-2.5">
-        <div class="flex items-center">
-          <label for="jobHistorySelect" class="sr-only">Switch saved draft</label>
-          <select id="jobHistorySelect" onchange="if (this.value) loadJobById(this.value)" class="hidden bg-pitch-well border border-pitch-border text-slate-200 text-xs rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-volt max-w-[260px]">
-            <option value="">Saved Drafts…</option>
-          </select>
-        </div>
-
-        <div id="jobStatusBadge" class="hidden inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono bg-pitch-card border border-pitch-border text-slate-200">
-          <span class="w-2 h-2 rounded-full bg-volt animate-pulse"></span>
-          <span>Draft <strong id="activeJobIdText" class="text-volt">None</strong></span>
-          <span class="text-slate-600">&bull;</span>
-          <span id="activeJobStatusText" class="text-indigoStudio font-semibold">IDLE</span>
-        </div>
-
-        <button type="button" id="discardCurrentDraftBtn" onclick="discardDraft(currentJobId)" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 border border-rose-700/50 transition" title="Discard active draft">
-          <span>Discard Draft</span>
-        </button>
-
-        <button type="button" onclick="startNewStoryView()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-pitch-elevated hover:bg-pitch-hover text-slate-100 border border-pitch-border transition">
-          <svg class="w-3.5 h-3.5 text-volt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          <span>New Story</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Primary 4-Page Pipeline Navigation -->
-    <div class="border-t border-pitch-border/70 bg-pitch-well/90">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
-        <nav aria-label="Pipeline stages" class="grid grid-cols-2 lg:grid-cols-4 gap-2">
-          <button type="button" id="nav-discover" data-nav="discover" onclick="navigateTo('discover')" aria-current="page" class="nav-step-btn flex items-center justify-between px-3 py-2 rounded-xl border border-pitch-border bg-pitch-card/70 hover:bg-pitch-elevated text-left text-xs font-semibold text-slate-300 transition">
-            <span class="flex items-center gap-2.5 min-w-0">
-              <span class="step-index w-5 h-5 rounded-md bg-pitch-elevated text-slate-300 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">1</span>
-              <span class="truncate">Discover Stories</span>
-            </span>
-            <span id="step-state-discover" class="text-[10px] font-mono text-slate-400 ml-2 shrink-0">READY</span>
-          </button>
-
-          <button type="button" id="nav-script" data-nav="script" onclick="navigateTo('script')" class="nav-step-btn flex items-center justify-between px-3 py-2 rounded-xl border border-pitch-border bg-pitch-card/70 hover:bg-pitch-elevated text-left text-xs font-semibold text-slate-300 transition">
-            <span class="flex items-center gap-2.5 min-w-0">
-              <span class="step-index w-5 h-5 rounded-md bg-pitch-elevated text-slate-300 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">2</span>
-              <span class="truncate">Script Studio</span>
-            </span>
-            <span id="step-state-script" class="text-[10px] font-mono text-slate-500 ml-2 shrink-0">CHECKPOINT 2</span>
-          </button>
-
-          <button type="button" id="nav-studio" data-nav="studio" onclick="navigateTo('studio')" class="nav-step-btn flex items-center justify-between px-3 py-2 rounded-xl border border-pitch-border bg-pitch-card/70 hover:bg-pitch-elevated text-left text-xs font-semibold text-slate-300 transition">
-            <span class="flex items-center gap-2.5 min-w-0">
-              <span class="step-index w-5 h-5 rounded-md bg-pitch-elevated text-slate-300 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">3</span>
-              <span class="truncate">Voice &amp; Visuals</span>
-            </span>
-            <span id="step-state-studio" class="text-[10px] font-mono text-slate-500 ml-2 shrink-0">AUDIO + MEDIA</span>
-          </button>
-
-          <button type="button" id="nav-export" data-nav="export" onclick="navigateTo('export')" class="nav-step-btn flex items-center justify-between px-3 py-2 rounded-xl border border-pitch-border bg-pitch-card/70 hover:bg-pitch-elevated text-left text-xs font-semibold text-slate-300 transition">
-            <span class="flex items-center gap-2.5 min-w-0">
-              <span class="step-index w-5 h-5 rounded-md bg-pitch-elevated text-slate-300 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">4</span>
-              <span class="truncate">Render &amp; Publish</span>
-            </span>
-            <span id="step-state-export" class="text-[10px] font-mono text-slate-500 ml-2 shrink-0">CHECKPOINT 3</span>
-          </button>
-        </nav>
       </div>
     </div>
   </header>
@@ -2491,9 +2414,11 @@
     function updateJobBadge(jobId, status) {
       currentJobStatus = status;
       const badge = document.getElementById('jobStatusBadge');
-      document.getElementById('activeJobIdText').textContent = jobId.slice(0, 8);
-      document.getElementById('activeJobStatusText').textContent = status;
-      badge.classList.remove('hidden');
+      const idEl = document.getElementById('activeJobIdText');
+      const statusEl = document.getElementById('activeJobStatusText');
+      if (idEl) idEl.textContent = jobId.slice(0, 8);
+      if (statusEl) statusEl.textContent = status;
+      if (badge) badge.classList.remove('hidden');
       const discardBtn = document.getElementById('discardCurrentDraftBtn');
       if (discardBtn) {
         const isDraft = status && !['DISCOVERED', 'RANKED', 'IDLE', 'PUBLISHED'].includes(status);

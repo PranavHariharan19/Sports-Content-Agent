@@ -179,7 +179,7 @@ def test_dashboard_includes_publish_mp4_tags_and_conflicts_ui(test_client: TestC
     assert 'id="publishTags"' in html
     assert 'id="publishHashtags"' in html
     assert 'id="downloadPublishedMp4Btn"' in html
-    assert 'id="jobHistorySelect"' in html
+    assert 'id="recentJobsQueue"' in html
     assert 'id="conflictsPanel"' in html
     assert "async function publishReleaseBundle()" in html
     assert "async function loadJobById(" in html
